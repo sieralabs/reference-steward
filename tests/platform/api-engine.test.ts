@@ -158,4 +158,41 @@ describe("backend policy engine through the API", () => {
       ["live", "unavailable", "unavailable", "live"],
     );
   });
+
+  it("does not let unrelated stale evidence reject a committed live decision", async () => {
+    const registration = await fetch(`${baseUrl}/policies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(policy()),
+    });
+    assert.equal(registration.status, 201);
+
+    const restored = await cycle(observation("obs-primary-1"));
+    assert.equal(restored.results[0].revision.status, "live");
+
+    const refreshed = await fetch(`${baseUrl}/admin/cycle`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer admin-token",
+      },
+      body: JSON.stringify({
+        policyId: "wsol-usdc",
+        observations: [
+          observation("obs-primary-2"),
+          observation("obs-unrelated-stale", {
+            poolAddress: "unapproved-pool",
+            fetchedAt: "2026-12-01T00:00:00.000Z",
+          }),
+        ],
+      }),
+    });
+    assert.equal(refreshed.status, 200);
+    const body = await refreshed.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.drain.errors.length, 0);
+    assert.equal(body.results[0].decision.action, "publish");
+    assert.equal(body.results[0].revision.status, "live");
+    assert.equal(body.results[0].revision.activePoolAddress, "pool-primary");
+  });
 });

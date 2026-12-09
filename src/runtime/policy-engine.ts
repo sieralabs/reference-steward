@@ -37,6 +37,19 @@ export function createBackendPolicyEngine(): PolicyEngine {
       (pointer) =>
         pointer.accepted && pointer.poolAddress === activePoolAddress,
     )?.observationId;
+    const selectedObservationIds =
+      activePoolAddress === undefined
+        ? []
+        : evaluated.decision.evidence
+            .filter(
+              (pointer) =>
+                pointer.accepted && pointer.poolAddress === activePoolAddress,
+            )
+            .map((pointer) => pointer.observationId)
+            .filter(
+              (observationId, index, ids) =>
+                ids.indexOf(observationId) === index,
+            );
     const priceUsd = priceForSelectedObservation(
       observations,
       activePoolAddress,
@@ -50,7 +63,7 @@ export function createBackendPolicyEngine(): PolicyEngine {
       evidencePointers: evaluated.decision.evidence.map(
         (pointer) => pointer.observationId,
       ),
-      observationIds: backendObservations.map((observation) => observation.id),
+      observationIds: selectedObservationIds,
       evidenceHash: evaluated.decision.evidenceHash,
       ...(priceUsd !== undefined ? { priceUsd } : {}),
       state: fromBackendState(evaluated.state),

@@ -361,7 +361,38 @@ describe("CoinGecko ingestion", () => {
     assert.equal(revision?.status, "unavailable");
     assert.equal(revision?.activePoolAddress ?? null, null);
     assert.equal(first.provider.poolsCalls, 2);
-    assert.equal(first.provider.tradeCalls, 1);
+    // Provider results are collected before the age check; stale evidence is
+    // discarded at publication rather than skipping the revision write.
+    assert.equal(first.provider.tradeCalls, 2);
+  });
+
+  it("does not let a later metadata refresh renew an in-flight cycle", async () => {
+    let current = Date.parse(NOW);
+    const { store, provider, ingestion } = setup({
+      metadataMaxAgeMs: 1_000,
+      now: () => new Date(current),
+    });
+    const originalGetOhlcv = provider.getOhlcv.bind(provider);
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    provider.getOhlcv = async (...args) => {
+      await delayed;
+      return originalGetOhlcv(...args);
+    };
+
+    await ingestion.refreshMetadata();
+    const cycle = ingestion.runEvidenceCycle();
+    await new Promise((resolve) => setImmediate(resolve));
+    current += 1_001;
+    await ingestion.refreshMetadata();
+    release();
+    await cycle;
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "unavailable");
+    assert.equal(revision?.activePoolAddress ?? null, null);
   });
 
   it("publishes unavailable when evidence expires during a slow provider cycle", async () => {

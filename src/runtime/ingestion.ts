@@ -82,6 +82,11 @@ export interface PoolMetadata {
   quoteTokenPriceUsd: number | null;
 }
 
+interface CachedPoolMetadata {
+  metadata: PoolMetadata;
+  capturedAt: string;
+}
+
 export interface ProviderTrade {
   id: string;
   price: number;
@@ -359,7 +364,7 @@ export class ProviderIngestion {
   private readonly maxTrades: number;
   private readonly now: () => Date;
   private readonly idFactory?: () => string;
-  private readonly metadata = new Map<string, PoolMetadata>();
+  private readonly metadata = new Map<string, CachedPoolMetadata>();
   private readonly poolCursor = new Map<string, number>();
   private policyCursor = 0;
   private metadataRunning?: Promise<void>;
@@ -477,9 +482,12 @@ export class ProviderIngestion {
       const batch = addresses.slice(offset, offset + 50);
       parsed.push(...parsePoolMetadata(await this.client.getPools(batch)));
     }
+    const capturedAt = this.now().toISOString();
     this.metadata.clear();
-    for (const pool of parsed) this.metadata.set(pool.poolAddress, pool);
-    this.lastMetadataAt = this.now().toISOString();
+    for (const pool of parsed) {
+      this.metadata.set(pool.poolAddress, { metadata: pool, capturedAt });
+    }
+    this.lastMetadataAt = capturedAt;
     this.lastError = null;
   }
 
@@ -500,19 +508,39 @@ export class ProviderIngestion {
       return;
     }
     const selected = this.selectPolicies(policies);
+    // Freeze both metadata and its capture time for this cycle. A concurrent
+    // cache refresh must not make evidence already fetched in this cycle look
+    // newer at publication.
+    const metadataSnapshot = new Map(
+      [...this.metadata].map(([poolAddress, cached]) => [
+        poolAddress,
+        { metadata: cached.metadata, capturedAt: cached.capturedAt },
+      ]),
+    );
     // This is the cycle's request-start clock. The publication clock below is
     // sampled only after all provider awaits, so a slow cycle cannot evaluate
     // evidence against a timestamp that has already expired.
     const fetchedAt = this.now().toISOString();
     let publicationAt = fetchedAt;
     let enqueued = 0;
+    const buffered: Array<{
+      policy: Policy;
+      observations: Observation[];
+      metadataCaptureTimes: string[];
+    }> = [];
     for (const policy of selected) {
       try {
-        const poolAddresses = this.selectPools(policy);
+        const poolAddresses = this.selectPools(policy, metadataSnapshot);
         const observations: Observation[] = [];
+        const metadataCaptureTimes: string[] = [];
         for (const poolAddress of poolAddresses) {
-          const metadata = this.metadata.get(poolAddress);
-          if (!metadata || metadataForPolicy(policy, [metadata]).length !== 1)
+          const cached = metadataSnapshot.get(poolAddress);
+          const metadata = cached?.metadata;
+          if (
+            !cached ||
+            !metadata ||
+            metadataForPolicy(policy, [metadata]).length !== 1
+          )
             continue;
           try {
             const trades = normalizeProviderTrades(
@@ -536,6 +564,7 @@ export class ProviderIngestion {
                 fetchedAt,
               }),
             );
+            metadataCaptureTimes.push(cached.capturedAt);
           } catch (error) {
             this.recordError(`pool ${poolAddress}`, error);
           }
@@ -553,25 +582,32 @@ export class ProviderIngestion {
           );
           continue;
         }
-        const publishedAt = this.now();
-        publicationAt = publishedAt.toISOString();
-        if (!this.metadataIsFresh(publishedAt)) observations.length = 0;
-        enqueueReplayablePolicyCycle(
-          {
-            store: this.store,
-            outbox: this.outbox,
-            engine: this.engine,
-            now: () => publishedAt,
-            ...(this.idFactory ? { idFactory: this.idFactory } : {}),
-          },
-          policy,
-          observations,
-          publishedAt,
-        );
-        enqueued += 1;
+        buffered.push({ policy, observations, metadataCaptureTimes });
       } catch (error) {
         this.recordError(`policy ${policy.id}`, error);
       }
+    }
+    const publishedAt = this.now();
+    publicationAt = publishedAt.toISOString();
+    for (const item of buffered) {
+      const evidenceFresh =
+        item.metadataCaptureTimes.length > 0 &&
+        item.metadataCaptureTimes.every((capturedAt) =>
+          this.metadataIsFreshAt(capturedAt, publishedAt),
+        );
+      enqueueReplayablePolicyCycle(
+        {
+          store: this.store,
+          outbox: this.outbox,
+          engine: this.engine,
+          now: () => publishedAt,
+          ...(this.idFactory ? { idFactory: this.idFactory } : {}),
+        },
+        item.policy,
+        evidenceFresh ? item.observations : [],
+        publishedAt,
+      );
+      enqueued += 1;
     }
     try {
       publicationAt = this.now().toISOString();
@@ -600,12 +636,14 @@ export class ProviderIngestion {
     return selected;
   }
 
-  private selectPools(policy: Policy): string[] {
-    if (!this.metadataIsFresh(this.now())) return [];
+  private selectPools(
+    policy: Policy,
+    metadata: ReadonlyMap<string, CachedPoolMetadata> = this.metadata,
+  ): string[] {
     const eligible = policy.approvedPoolAddresses.filter((poolAddress) => {
-      const metadata = this.metadata.get(poolAddress);
+      const cached = metadata.get(poolAddress);
       return Boolean(
-        metadata && metadataForPolicy(policy, [metadata]).length === 1,
+        cached && metadataForPolicy(policy, [cached.metadata]).length === 1,
       );
     });
     if (!eligible.length) return [];
@@ -634,7 +672,11 @@ export class ProviderIngestion {
 
   private metadataIsFresh(now: Date): boolean {
     if (!this.lastMetadataAt) return false;
-    const metadataAt = Date.parse(this.lastMetadataAt);
+    return this.metadataIsFreshAt(this.lastMetadataAt, now);
+  }
+
+  private metadataIsFreshAt(capturedAt: string, now: Date): boolean {
+    const metadataAt = Date.parse(capturedAt);
     const nowMs = now.getTime();
     return (
       Number.isFinite(metadataAt) &&
