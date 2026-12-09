@@ -1,0 +1,352 @@
+import { strict as assert } from "node:assert";
+import { describe, it } from "vitest";
+import type { Candle } from "../../backend/domain";
+import { PlatformStore } from "../../src/platform/db/store";
+import { OutboxService } from "../../src/platform/outbox/service";
+import { DurableRateLedger } from "../../src/platform/provider/rate-ledger";
+import { Policy } from "../../src/platform/types";
+import { createBackendPolicyEngine } from "../../src/runtime/policy-engine";
+import {
+  buildProviderObservation,
+  metadataForPolicy,
+  normalizeProviderTrades,
+  parsePoolMetadata,
+  ProviderIngestion,
+  type CoinGeckoProvider,
+  type ProviderTradePage,
+} from "../../src/runtime/ingestion";
+
+const WSOL = "So11111111111111111111111111111111111111112";
+const USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+const PRIMARY = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
+const FALLBACK = "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv";
+const NOW = "2026-12-09T17:40:00.000Z";
+
+function policy(overrides: Partial<Policy> = {}): Policy {
+  return {
+    id: "wsol-usdc",
+    network: "solana",
+    baseMint: WSOL,
+    quoteMint: USDC,
+    approvedPoolAddresses: [PRIMARY, FALLBACK],
+    corroborationThreshold: 1,
+    hysteresisWindow: 2,
+    signerPublicKey: "fixture-signer",
+    signature: "fixture-signature",
+    version: 1,
+    maxObservationAgeMs: 60 * 60_000,
+    holdAfterFailures: 2,
+    ...overrides,
+  };
+}
+
+function metadataPayload(
+  baseMint = WSOL,
+  quoteMint = USDC,
+  poolAddress = PRIMARY,
+): unknown {
+  return {
+    data: [
+      {
+        id: `solana_${poolAddress}`,
+        attributes: {
+          address: poolAddress,
+          base_token_price_usd: baseMint === WSOL ? "184.23" : "1.0001",
+          quote_token_price_usd: quoteMint === WSOL ? "184.23" : "1.0001",
+        },
+        relationships: {
+          base_token: { data: { id: `solana_${baseMint}` } },
+          quote_token: { data: { id: `solana_${quoteMint}` } },
+          dex: { data: { id: "orca" } },
+        },
+      },
+    ],
+  };
+}
+
+function tradePayload(
+  fromToken = WSOL,
+  toToken = USDC,
+  timestamp = "2026-12-09T17:39:30.000Z",
+): ProviderTradePage {
+  return {
+    data: [
+      {
+        id: "trade-1",
+        attributes: {
+          from_token_address: fromToken,
+          to_token_address: toToken,
+          price_from_in_usd: "184.23",
+          price_to_in_usd: "1.0001",
+          volume_in_usd: "100",
+          block_timestamp: timestamp,
+          kind: "sell",
+          is_anomalous: false,
+        },
+      },
+    ],
+    meta: { next_cursor: null },
+  };
+}
+
+function candle(
+  timestamp = "2026-12-09T17:35:00.000Z",
+  complete = true,
+): Candle {
+  return {
+    timestamp,
+    open: 184,
+    high: 185,
+    low: 183,
+    close: 184.23,
+    volume: 10,
+    complete,
+  };
+}
+
+class FakeProvider implements CoinGeckoProvider {
+  metadata: unknown = metadataPayload();
+  metadataError: Error | null = null;
+  trades: ProviderTradePage = tradePayload();
+  candles: Candle[] = [candle()];
+  poolsCalls = 0;
+  tradeCalls = 0;
+  ohlcvCalls = 0;
+
+  async getPools(): Promise<unknown> {
+    this.poolsCalls += 1;
+    if (this.metadataError) throw this.metadataError;
+    return this.metadata;
+  }
+
+  async getTrades(): Promise<ProviderTradePage> {
+    this.tradeCalls += 1;
+    return this.trades;
+  }
+
+  async getOhlcv(): Promise<{ data: Candle[]; all: Candle[] }> {
+    this.ohlcvCalls += 1;
+    return { data: this.candles, all: this.candles };
+  }
+}
+
+function setup() {
+  const store = new PlatformStore({ path: ":memory:" });
+  store.putPolicy(policy());
+  const outbox = new OutboxService(store);
+  const provider = new FakeProvider();
+  const ingestion = new ProviderIngestion({
+    store,
+    outbox,
+    engine: createBackendPolicyEngine(),
+    client: provider,
+    metadataIntervalMs: 0,
+    evidenceIntervalMs: 0,
+    now: () => new Date(NOW),
+    idFactory: (() => {
+      let sequence = 0;
+      return () => `test-${++sequence}`;
+    })(),
+    logger: { info: () => undefined, error: () => undefined },
+  });
+  return { store, outbox, provider, ingestion };
+}
+
+describe("CoinGecko ingestion", () => {
+  it("parses exact pool relationships and filters by approved mints and pool", () => {
+    const parsed = parsePoolMetadata(metadataPayload());
+    assert.equal(parsed.length, 1);
+    assert.equal(parsed[0].poolAddress, PRIMARY);
+    assert.equal(parsed[0].baseMint, WSOL);
+    assert.equal(parsed[0].quoteMint, USDC);
+    assert.equal(parsed[0].dex, "orca");
+    assert.equal(metadataForPolicy(policy(), parsed).length, 1);
+    assert.equal(
+      metadataForPolicy(
+        policy({ baseMint: "WrongMint111111111111111111111111111111111" }),
+        parsed,
+      ).length,
+      0,
+    );
+  });
+
+  it("normalizes only trades that touch both exact policy mints", () => {
+    const accepted = normalizeProviderTrades(tradePayload(), policy(), NOW);
+    assert.equal(accepted.length, 1);
+    assert.equal(accepted[0].price, 184.23);
+    assert.equal(accepted[0].side, "sell");
+
+    const wrongMint = normalizeProviderTrades(
+      tradePayload("WrongMint111111111111111111111111111111111", USDC),
+      policy(),
+      NOW,
+    );
+    assert.equal(wrongMint.length, 0);
+
+    const future = normalizeProviderTrades(
+      tradePayload(WSOL, USDC, "2026-12-09T18:00:00.000Z"),
+      policy(),
+      NOW,
+    );
+    assert.equal(future.length, 0);
+  });
+
+  it("uses the provider quote side when the policy orientation is reversed", () => {
+    const metadata = parsePoolMetadata(metadataPayload(USDC, WSOL))[0];
+    const observation = buildProviderObservation({
+      policy: policy(),
+      metadata,
+      trades: [],
+      candles: [candle()],
+      fetchedAt: NOW,
+    });
+    assert.equal(observation.baseMint, WSOL);
+    assert.equal(observation.quoteMint, USDC);
+    assert.equal(observation.priceUsd, 184.23);
+    assert.equal(observation.candles?.length, 1);
+  });
+
+  it("drops incomplete candles before they can support a live decision", () => {
+    const observation = buildProviderObservation({
+      policy: policy(),
+      metadata: parsePoolMetadata(metadataPayload())[0],
+      trades: [],
+      candles: [candle("2026-12-09T17:35:00.000Z", false)],
+      fetchedAt: NOW,
+    });
+    assert.equal(observation.candles?.length, 0);
+  });
+
+  it("sorts newest-first candles and removes duplicate timestamps", () => {
+    const observation = buildProviderObservation({
+      policy: policy(),
+      metadata: parsePoolMetadata(metadataPayload())[0],
+      trades: [],
+      candles: [
+        candle("2026-12-09T17:39:00.000Z"),
+        candle("2026-12-09T17:35:00.000Z"),
+        candle("2026-12-09T17:35:00.000Z"),
+      ],
+      fetchedAt: NOW,
+    });
+    assert.deepEqual(
+      observation.candles?.map(
+        (item) => (item as { timestamp: string }).timestamp,
+      ),
+      ["2026-12-09T17:35:00.000Z", "2026-12-09T17:39:00.000Z"],
+    );
+  });
+
+  it("runs a real cycle that persists an observation and a live revision", async () => {
+    const { store, provider, ingestion } = setup();
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "live");
+    assert.equal(revision?.activePoolAddress, PRIMARY);
+    assert.equal(store.counts().observations, 1);
+    assert.equal(store.listObservations("wsol-usdc")[0].source, "coingecko");
+    assert.equal(provider.poolsCalls, 1);
+    assert.equal(provider.tradeCalls, 1);
+    assert.equal(provider.ohlcvCalls, 1);
+  });
+
+  it("fails closed when the provider returns a wrong-mint pool", async () => {
+    const { store, provider, ingestion } = setup();
+    provider.metadata = metadataPayload(
+      "WrongMint111111111111111111111111111111111",
+      USDC,
+    );
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "unavailable");
+    assert.equal(revision?.activePoolAddress ?? null, null);
+    assert.equal(provider.tradeCalls, 0);
+    assert.equal(store.counts().observations, 0);
+  });
+
+  it("replaces a live revision with unavailable after a metadata outage on restart", async () => {
+    const first = setup();
+    await first.ingestion.refreshMetadata();
+    await first.ingestion.runEvidenceCycle();
+    assert.equal(first.store.currentRevision("wsol-usdc")?.status, "live");
+
+    const provider = new FakeProvider();
+    provider.metadataError = new Error("provider metadata is down");
+    const restarted = new ProviderIngestion({
+      store: first.store,
+      outbox: new OutboxService(first.store),
+      engine: createBackendPolicyEngine(),
+      client: provider,
+      metadataIntervalMs: 0,
+      evidenceIntervalMs: 0,
+      now: () => new Date(NOW),
+      idFactory: (() => {
+        let sequence = 0;
+        return () => `restart-${++sequence}`;
+      })(),
+      logger: { info: () => undefined, error: () => undefined },
+    });
+
+    await restarted.runEvidenceCycle();
+    const revision = first.store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "unavailable");
+    assert.equal(revision?.activePoolAddress ?? null, null);
+    assert.equal(provider.tradeCalls, 0);
+    assert.equal(provider.ohlcvCalls, 0);
+  });
+
+  it("fails closed when no completed candle is available", async () => {
+    const { store, provider, ingestion } = setup();
+    provider.candles = [candle("2026-12-09T17:35:00.000Z", false)];
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "unavailable");
+    assert.equal(store.counts().observations, 1);
+  });
+});
+
+describe("durable provider rate ledger", () => {
+  it("enforces the cap atomically across store instances", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const ledger = new DurableRateLedger(store, {
+      cap: 2,
+      now: () => Date.parse(NOW),
+    });
+    ledger.record();
+    ledger.record();
+    assert.equal(ledger.remaining, 0);
+    assert.throws(() => ledger.record(), /rate limit/i);
+    assert.deepEqual(ledger.snapshot(), {
+      used: 2,
+      remaining: 0,
+      cap: 2,
+      windowMs: 30 * 24 * 60 * 60 * 1000,
+    });
+  });
+
+  it("rolls the budget window forward instead of leaking calls forever", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const start = Date.parse(NOW);
+    const ledger = new DurableRateLedger(store, {
+      cap: 1,
+      windowMs: 1_000,
+      now: () => start,
+    });
+    ledger.record();
+    assert.equal(ledger.remaining, 0);
+    const later = new DurableRateLedger(store, {
+      cap: 1,
+      windowMs: 1_000,
+      now: () => start + 1_001,
+    });
+    assert.equal(later.remaining, 1);
+    later.record();
+    assert.equal(later.remaining, 0);
+  });
+});

@@ -1,0 +1,26 @@
+http:
+  routers:
+    reference-steward-http:
+      rule: Host(`reference-steward.sieralabs.com`)
+      entryPoints: [web]
+      middlewares: [reference-steward-https-redirect]
+      service: reference-steward
+    reference-steward-https:
+      rule: Host(`reference-steward.sieralabs.com`)
+      entryPoints: [websecure]
+      middlewares: [reference-steward-compress]
+      service: reference-steward
+      tls:
+        certResolver: letsencrypt
+  middlewares:
+    reference-steward-https-redirect:
+      redirectScheme:
+        scheme: https
+        permanent: true
+    reference-steward-compress:
+      compress: {}
+  services:
+    reference-steward:
+      loadBalancer:
+        servers:
+          - url: http://172.18.0.1:3012
