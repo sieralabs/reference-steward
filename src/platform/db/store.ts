@@ -232,20 +232,29 @@ export class PlatformStore {
   /** Delivers revisions committed by another SQLite connection. */
   pollExternalRevisions(): number {
     let delivered = 0;
-    const rows = this.db
-      .prepare("SELECT body FROM feed_revisions ORDER BY policy_id, revision")
-      .all() as Array<{ body: string }>;
-    for (const row of rows) {
-      const revision = parseRow<FeedRevision>(row);
-      const seen = this.seenRevisions.get(revision.policyId) ?? 0;
-      if (revision.revision <= seen) continue;
-      this.seenRevisions.set(revision.policyId, revision.revision);
-      delivered += 1;
-      for (const listener of [...this.listeners]) {
-        try {
-          listener(clone(revision));
-        } catch {
-          // A broken subscriber must never affect durable state.
+    // Discover policy keys from the covering index, then use the composite
+    // policy/revision index for each high-water mark. This avoids reparsing
+    // the complete append-only revisions table on every API poll.
+    const policies = this.db
+      .prepare("SELECT DISTINCT policy_id FROM feed_revisions")
+      .all() as Array<{ policy_id: string }>;
+    for (const { policy_id: policyId } of policies) {
+      const seen = this.seenRevisions.get(policyId) ?? 0;
+      const rows = this.db
+        .prepare(
+          "SELECT body FROM feed_revisions WHERE policy_id = ? AND revision > ? ORDER BY revision",
+        )
+        .all(policyId, seen) as Array<{ body: string }>;
+      for (const row of rows) {
+        const revision = parseRow<FeedRevision>(row);
+        this.seenRevisions.set(revision.policyId, revision.revision);
+        delivered += 1;
+        for (const listener of [...this.listeners]) {
+          try {
+            listener(clone(revision));
+          } catch {
+            // A broken subscriber must never affect durable state.
+          }
         }
       }
     }

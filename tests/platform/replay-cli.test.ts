@@ -8,6 +8,7 @@ import { CliDependencies, runCli, sanitizeText } from "../../src/cli/steward";
 import {
   checkStore,
   createCliDependencies,
+  backendReplayEvaluator,
   FIXTURE_BUNDLE_ID,
   FIXTURE_RECEIPT_ID,
 } from "../../src/cli/runtime";
@@ -251,7 +252,7 @@ describe("steward CLI runtime", () => {
     assert.equal(replay.exitCode, 1);
   });
 
-  it("fails a fixture check if no fixture receipt is available", async () => {
+  it("fails a fixture check if no fixture receipt is available", () => {
     const store = new PlatformStore({ path: ":memory:" });
     const replay = new ReplayService(store, () => {
       throw new Error("must not be called");
@@ -259,5 +260,83 @@ describe("steward CLI runtime", () => {
     const report = checkStore(store, replay, "fixture");
     assert.equal(report.ok, false);
     assert.equal(report.checked, 0);
+  });
+
+  it("replays from the persisted pre-evaluation state instead of the decision", () => {
+    const runtimeState = {
+      status: "unavailable" as const,
+      consecutiveFailures: 0,
+      candidateVotes: 0,
+    };
+    const policy = {
+      id: "policy-1",
+      network: "solana",
+      baseMint: "base",
+      quoteMint: "quote",
+      approvedPoolAddresses: ["pool-1"],
+      corroborationThreshold: 1,
+      hysteresisWindow: 1,
+      signerPublicKey: "signer",
+      version: 1,
+    };
+    const observation = {
+      id: "observation-1",
+      policyId: policy.id,
+      poolAddress: "pool-1",
+      network: "solana",
+      baseMint: policy.baseMint,
+      quoteMint: policy.quoteMint,
+      dex: "fixture",
+      fetchedAt: "2026-01-01T00:00:00.000Z",
+      source: "fixture",
+      trades: [
+        {
+          id: "trade-1",
+          price: 1,
+          volume: 1,
+          timestamp: "2026-01-01T00:00:00.000Z",
+        },
+      ],
+      candles: [
+        {
+          timestamp: "2026-01-01T00:00:00.000Z",
+          open: 1,
+          high: 1,
+          low: 1,
+          close: 1,
+          volume: 1,
+          complete: true,
+        },
+      ],
+    };
+    const decision = {
+      id: "decision-1",
+      policyId: policy.id,
+      action: "publish" as const,
+      reason: "recorded",
+      evidencePointers: [observation.id],
+      observationIds: [observation.id],
+      activePoolAddress: observation.poolAddress,
+      timestamp: "2026-01-01T00:00:00.000Z",
+      initialRuntimeState: runtimeState,
+    };
+    const replayed = backendReplayEvaluator(policy, [observation], {
+      timestamp: decision.timestamp,
+      recordedDecision: decision,
+    });
+    assert.equal(replayed.action, "restore");
+  });
+
+  it("persists initial runtime state with fixture evidence bundles", async () => {
+    const runtime = await createCliDependencies({
+      env: { STEWARD_MODE: "fixture" },
+    });
+    const bundle = runtime.store.getReceipt(FIXTURE_RECEIPT_ID)
+      ?.evidenceBundle as { initialRuntimeState?: unknown };
+    assert.deepEqual(bundle.initialRuntimeState, {
+      status: "unavailable",
+      consecutiveFailures: 0,
+      candidateVotes: 0,
+    });
   });
 });

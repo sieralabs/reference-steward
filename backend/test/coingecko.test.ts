@@ -313,6 +313,29 @@ test("client attempts and retries are counted before every transport call", asyn
   assert.equal(ledger.calls, 2);
 });
 
+test("unsuccessful responses abort their fetch attempt before retrying", async () => {
+  const signals: AbortSignal[] = [];
+  let attempts = 0;
+  const client = new CoinGeckoClient({
+    apiKey: "key",
+    baseUrl: "https://cg.test",
+    retries: 1,
+    backoffMs: 0,
+    transport: async (_url, request) => {
+      signals.push(request.signal as AbortSignal);
+      attempts += 1;
+      return attempts === 1
+        ? { status: 500, json: async () => ({ ignored: true }) }
+        : { status: 200, json: async () => ({ ok: true }) };
+    },
+  });
+
+  await assert.doesNotReject(client.searchPools("mint"));
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0].aborted, true);
+  assert.equal(signals[1].aborted, false);
+});
+
 test("the cap blocks a retry before the transport is called", async () => {
   let attempts = 0;
   const ledger = createRateLedger({ cap: 1, now: () => 0 });
@@ -376,6 +399,16 @@ test("getAllTrades paginates, deduplicates trade ids, and rejects repeated curso
     body: { data: [], meta: { next_cursor: "same" } },
   }));
   await assert.rejects(loop.client.getAllTrades("pool"), /repeated a cursor/);
+});
+
+test("getAllTrades accepts a null terminal cursor after normalizing page trades", async () => {
+  const paged = makeClient(() => ({
+    body: { data: [{ id: "terminal-trade" }], meta: { next_cursor: null } },
+  }));
+
+  const trades = await paged.client.getAllTrades("pool");
+  assert.deepEqual(trades, [{ id: "terminal-trade" }]);
+  assert.equal(paged.urls.length, 1);
 });
 
 test("observe keeps incomplete candles so the policy boundary can reject them", async () => {

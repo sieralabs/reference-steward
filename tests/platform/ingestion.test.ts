@@ -206,6 +206,47 @@ describe("CoinGecko ingestion", () => {
     assert.equal(observation.candles?.length, 1);
   });
 
+  it("does not invert a reversed metadata-base OHLCV close into policy USD price", () => {
+    const metadata = parsePoolMetadata(metadataPayload(USDC, WSOL))[0];
+    metadata.quoteTokenPriceUsd = null;
+    const observation = buildProviderObservation({
+      policy: policy(),
+      metadata,
+      trades: [],
+      candles: [candle()],
+      fetchedAt: NOW,
+    });
+    assert.equal(observation.priceUsd, undefined);
+  });
+
+  it("ignores non-positive and non-finite explicit prices in the policy engine", () => {
+    const baseObservation = {
+      ...buildProviderObservation({
+        policy: policy(),
+        metadata: parsePoolMetadata(metadataPayload())[0],
+        trades: normalizeProviderTrades(tradePayload(), policy(), NOW),
+        candles: [candle()],
+        fetchedAt: NOW,
+      }),
+      priceUsd: 0,
+    };
+    const zeroPriceResult = createBackendPolicyEngine()(
+      policy(),
+      { status: "unavailable", consecutiveFailures: 0, candidateVotes: 0 },
+      [baseObservation],
+      new Date(NOW),
+    );
+    assert.equal(zeroPriceResult.priceUsd, 184.23);
+
+    const invalidPriceResult = createBackendPolicyEngine()(
+      policy(),
+      { status: "unavailable", consecutiveFailures: 0, candidateVotes: 0 },
+      [{ ...baseObservation, priceUsd: Number.NaN }],
+      new Date(NOW),
+    );
+    assert.equal(invalidPriceResult.priceUsd, 184.23);
+  });
+
   it("drops incomplete candles before they can support a live decision", () => {
     const observation = buildProviderObservation({
       policy: policy(),

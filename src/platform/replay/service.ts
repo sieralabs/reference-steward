@@ -411,7 +411,11 @@ export class ReplayService {
     if (
       !isRecord(bundle) ||
       !isRecord(bundle.policy) ||
-      !Array.isArray(bundle.observations)
+      !Array.isArray(bundle.observations) ||
+      bundle.observations.some(
+        (observation) =>
+          !isRecord(observation) || typeof observation.id !== "string",
+      )
     ) {
       return {
         bundleId,
@@ -524,12 +528,16 @@ export class ReplayService {
           normalizeDecision(recordedDecision, {
             policyId: policy.id,
             policyVersion: bundleDecisionVersion,
-            observationIds: observations.map((item) => item.id),
+            observationIds: Array.isArray(recordedDecision.observationIds)
+              ? recordedDecision.observationIds
+              : observations.map((item) => item.id),
           }),
           normalizeDecision(storedDecision, {
             policyId: policy.id,
             policyVersion: bundleDecisionVersion,
-            observationIds: observations.map((item) => item.id),
+            observationIds: Array.isArray(storedDecision.observationIds)
+              ? storedDecision.observationIds
+              : observations.map((item) => item.id),
           }),
         ),
       );
@@ -614,7 +622,9 @@ export class ReplayService {
     const expected = normalizeDecision(expectedDecision, {
       policyId: policy.id,
       policyVersion: expectedPolicyVersion,
-      observationIds,
+      observationIds: Array.isArray(expectedDecision.observationIds)
+        ? expectedDecision.observationIds
+        : observationIds,
     });
     const actual = normalizeDecision(actualDecision, {
       policyId: policy.id,

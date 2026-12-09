@@ -168,7 +168,16 @@ export class OutboxService {
       LIVE_ACTIONS.has(decision.action)
     ) {
       const nowMs = Date.parse(now);
-      for (const observation of bundle.observations) {
+      const selectedIds = new Set(decision.observationIds);
+      const selected = bundle.observations.filter((observation) =>
+        selectedIds.has(observation?.id),
+      );
+      if (selected.length !== selectedIds.size) {
+        throw new OutboxValidationError(
+          `Decision ${decision.id} is missing selected evidence observations`,
+        );
+      }
+      for (const observation of selected) {
         const fetchedMs = Date.parse(observation.fetchedAt);
         if (
           Number.isNaN(fetchedMs) ||
@@ -184,7 +193,10 @@ export class OutboxService {
     }
 
     for (const observation of bundle.observations) {
-      this.store.putObservation(observation);
+      // Retain identifiable rejected/stale evidence for audit, while an
+      // unrelated malformed retained item cannot block valid selected evidence.
+      if (observation && typeof observation.id === "string" && observation.id)
+        this.store.putObservation(observation);
     }
     this.store.putDecision(decision);
     const resolved = resolveStatus(decision, policy, previous);

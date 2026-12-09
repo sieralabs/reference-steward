@@ -3,12 +3,14 @@ import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
 import {
   decisionFromEngine,
-  enqueuePolicyCycle,
   resolveCycleOutcome,
 } from "../platform/engine/cycle";
 import { CoinGeckoClient } from "../../backend/coingecko";
 import { createBackendPolicyEngine } from "../runtime/policy-engine";
-import { ProviderIngestion } from "../runtime/ingestion";
+import {
+  enqueueReplayablePolicyCycle,
+  ProviderIngestion,
+} from "../runtime/ingestion";
 import {
   Decision,
   EvidenceBundle,
@@ -162,8 +164,16 @@ export function backendReplayEvaluator(
   context?: { timestamp?: string; recordedDecision?: Decision },
 ): ReturnType<DecisionEvaluator> {
   const recorded = context?.recordedDecision;
-  const state =
-    recorded?.activePoolAddress && recorded.action !== "restore"
+  const persistedState = (
+    recorded as
+      | (Decision & {
+          initialRuntimeState?: unknown;
+        })
+      | undefined
+  )?.initialRuntimeState;
+  const state = isRuntimeState(persistedState)
+    ? persistedState
+    : recorded?.activePoolAddress && recorded.action !== "restore"
       ? {
           status:
             recorded.action === "rollback"
@@ -196,6 +206,18 @@ export function backendReplayEvaluator(
       : {}),
     priceUsd: result.priceUsd ?? null,
   };
+}
+
+function isRuntimeState(
+  value: unknown,
+): value is import("../platform/types").PolicyRuntimeState {
+  if (!value || typeof value !== "object") return false;
+  const state = value as Record<string, unknown>;
+  return (
+    (state.status === "live" || state.status === "unavailable") &&
+    Number.isInteger(state.consecutiveFailures) &&
+    Number.isInteger(state.candidateVotes)
+  );
 }
 
 function fixturePolicy(): Policy {
@@ -285,12 +307,20 @@ export interface FixtureSeed {
 export function seedFixtureStore(store: PlatformStore): FixtureSeed {
   const policy = fixturePolicy();
   const observation = fixtureObservation(policy);
-  const decision = fixtureDecision(policy, [observation]);
+  const initialRuntimeState = {
+    status: "unavailable" as const,
+    consecutiveFailures: 0,
+    candidateVotes: 0,
+  };
+  const decision = Object.assign(fixtureDecision(policy, [observation]), {
+    initialRuntimeState,
+  });
   const bundle: EvidenceBundle = {
     id: FIXTURE_BUNDLE_ID,
     policy,
     observations: [observation],
     decision,
+    initialRuntimeState,
   };
   const hash = evidenceHash(bundle);
 
@@ -415,7 +445,7 @@ export function runFixtureCycle(store: PlatformStore): CliCheckReport {
   const policy = store.getPolicy(FIXTURE_POLICY_ID) ?? fixturePolicy();
   const outbox = new OutboxService(store);
   const timestamp = new Date(FIXTURE_TIMESTAMP);
-  const cycle = enqueuePolicyCycle(
+  const cycle = enqueueReplayablePolicyCycle(
     {
       store,
       outbox,

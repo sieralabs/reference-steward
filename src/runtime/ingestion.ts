@@ -1,11 +1,21 @@
+import { randomUUID } from "node:crypto";
 import type { Candle } from "../../backend/domain";
 import { sameMints } from "../../backend/domain";
 import { StewardScheduler } from "../platform/scheduler/service";
 import { PlatformStore } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
-import { enqueuePolicyCycle } from "../platform/engine/cycle";
-import { Observation, Policy, PolicyEngine } from "../platform/types";
+import {
+  decisionFromEngine,
+  validateEngineResult,
+} from "../platform/engine/cycle";
+import {
+  EvidenceBundle,
+  Observation,
+  Policy,
+  PolicyEngine,
+  PolicyRuntimeState,
+} from "../platform/types";
 
 export interface ProviderLogger {
   info(message: string): void;
@@ -84,6 +94,55 @@ export interface ProviderObservationInput {
   trades: ProviderTrade[];
   candles: Candle[];
   fetchedAt: string;
+}
+
+export interface ReplayableCycleDependencies {
+  store: PlatformStore;
+  outbox: OutboxService;
+  engine: PolicyEngine;
+  now?: () => Date;
+  idFactory?: () => string;
+}
+
+export interface ReplayableCycle {
+  decision: import("../platform/types").Decision;
+  bundle: EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
+  result: ReturnType<PolicyEngine>;
+}
+
+export function enqueueReplayablePolicyCycle(
+  dependencies: ReplayableCycleDependencies,
+  policy: Policy,
+  observations: Observation[],
+  timestamp: Date = dependencies.now?.() ?? new Date(),
+): ReplayableCycle {
+  const initialRuntimeState = dependencies.store.getPolicyState(policy.id);
+  const result = validateEngineResult(
+    dependencies.engine(policy, initialRuntimeState, observations, timestamp),
+  );
+  const nextId = dependencies.idFactory ?? randomUUID;
+  const decision = decisionFromEngine(
+    policy.id,
+    result,
+    timestamp,
+    `dec:${policy.id}:${nextId()}`,
+    policy.version,
+  ) as import("../platform/types").Decision & {
+    initialRuntimeState: PolicyRuntimeState;
+  };
+  decision.initialRuntimeState = initialRuntimeState;
+  const bundle = {
+    id: `bundle:${decision.id}`,
+    policy,
+    observations,
+    decision,
+    initialRuntimeState,
+  } as EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
+  dependencies.store.transaction(() => {
+    dependencies.store.putPolicyState(policy.id, result.state);
+    dependencies.outbox.enqueue(decision, bundle);
+  });
+  return { decision, bundle, result };
 }
 
 const DEFAULT_LOGGER: ProviderLogger = {
@@ -251,12 +310,12 @@ export function buildProviderObservation(
   const lastClose = candles.at(-1)?.close;
   const priceUsd =
     basePrice ??
-    (input.metadata.baseMint === input.policy.baseMint
+    (input.metadata.baseMint === input.policy.baseMint &&
+    typeof lastClose === "number" &&
+    Number.isFinite(lastClose) &&
+    lastClose > 0
       ? lastClose
-      : lastClose && lastClose > 0
-        ? 1 / lastClose
-        : null) ??
-    null;
+      : null);
   return {
     id: `coingecko:${input.policy.id}:${input.metadata.poolAddress}:${input.fetchedAt}`,
     policyId: input.policy.id,
@@ -481,7 +540,7 @@ export class ProviderIngestion {
           );
           continue;
         }
-        enqueuePolicyCycle(
+        enqueueReplayablePolicyCycle(
           {
             store: this.store,
             outbox: this.outbox,

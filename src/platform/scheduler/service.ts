@@ -35,8 +35,7 @@ export class StewardScheduler {
 
   async runOnce(): Promise<void> {
     if (this.running) return this.running;
-    let running!: Promise<void>;
-    running = (async () => {
+    const running = Promise.resolve().then(async () => {
       try {
         await this.options.evaluate();
       } catch (error) {
@@ -45,7 +44,7 @@ export class StewardScheduler {
       } finally {
         if (this.running === running) this.running = undefined;
       }
-    })();
+    });
     this.running = running;
     return this.running;
   }

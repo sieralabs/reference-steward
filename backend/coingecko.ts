@@ -128,7 +128,7 @@ export interface CoinGeckoConfig {
 
 export interface TradePage {
   data?: unknown[];
-  meta?: { next_cursor?: string };
+  meta?: { next_cursor?: string | null };
 }
 
 const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
@@ -140,7 +140,7 @@ const TIMEFRAME_MS: Readonly<Record<OhlcvTimeframe, number>> = {
 const DEFAULT_TIMEOUT_MS = 10_000;
 const defaultTransport: HttpTransport = (url, init) => fetch(url, init);
 const encode = (value: string): string => encodeURIComponent(value);
-const optionalText = (value: string | undefined): string | undefined => {
+const optionalText = (value: string | null | undefined): string | undefined => {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
   return trimmed.length > 0 ? trimmed : undefined;
@@ -162,7 +162,7 @@ const validateTradePage = (value: unknown): TradePage => {
     if (page.meta === null || typeof page.meta !== "object")
       throw new Error("Malformed CoinGecko trade page metadata");
     const cursor = (page.meta as { next_cursor?: unknown }).next_cursor;
-    if (cursor !== undefined && typeof cursor !== "string")
+    if (cursor !== undefined && cursor !== null && typeof cursor !== "string")
       throw new Error("Malformed CoinGecko continuation cursor");
   }
   return page as TradePage;
@@ -349,6 +349,7 @@ export class CoinGeckoClient {
           );
         continue;
       }
+      controller.abort();
       clearTimeout(timeout);
       if (!RETRYABLE_STATUSES.has(response.status))
         throw new CoinGeckoHttpError(response.status);

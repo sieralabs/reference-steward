@@ -148,10 +148,22 @@ function priceForSelectedObservation(
     (item) => item.id === observationId && item.poolAddress === poolAddress,
   );
   if (!observation) return undefined;
-  if (typeof observation.priceUsd === "number") return observation.priceUsd;
+  if (
+    typeof observation.priceUsd === "number" &&
+    Number.isFinite(observation.priceUsd) &&
+    observation.priceUsd > 0
+  ) {
+    return observation.priceUsd;
+  }
   const candle = observation.candles?.at(-1) as Candle | undefined;
-  if (!candle || candle.close <= 0) return undefined;
-  return observation.baseMint === policyBaseMint
-    ? candle.close
-    : 1 / candle.close;
+  if (
+    !candle ||
+    typeof candle.close !== "number" ||
+    !Number.isFinite(candle.close) ||
+    candle.close <= 0 ||
+    observation.baseMint !== policyBaseMint
+  ) {
+    return undefined;
+  }
+  return candle.close;
 }

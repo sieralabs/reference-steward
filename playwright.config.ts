@@ -20,7 +20,17 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: `rm -f ${databasePath} ${databasePath}-shm ${databasePath}-wal && PORT=${port} HOST=127.0.0.1 DATABASE_URL=file:${databasePath} STEWARD_ADMIN_TOKEN=${adminToken} SEED_DEMO=0 STEWARD_ALLOW_FIXTURE_SIGNER=0 PROVIDER_NETWORK_DISABLED=1 NODE_ENV=production pnpm start`,
+        command: `rm -f ${databasePath} ${databasePath}-shm ${databasePath}-wal && pnpm start`,
+        env: {
+          PORT: String(port),
+          HOST: "127.0.0.1",
+          DATABASE_URL: `file:${databasePath}`,
+          STEWARD_ADMIN_TOKEN: adminToken,
+          SEED_DEMO: "0",
+          STEWARD_ALLOW_FIXTURE_SIGNER: "0",
+          PROVIDER_NETWORK_DISABLED: "1",
+          NODE_ENV: "production",
+        },
         url: `${baseURL}/health`,
         reuseExistingServer: false,
         timeout: 120_000,

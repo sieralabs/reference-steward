@@ -332,7 +332,7 @@ export function createApiServer(
           observations: [],
           decision,
         });
-        const drained = outbox.drain(timestamp.toISOString(), policy.id);
+        const drained = outbox.drain(now().toISOString(), policy.id);
         if (drained.errors.length > 0) {
           throw new Error(
             `policy update could not invalidate the feed: ${drained.errors[0].error}`,
@@ -505,7 +505,7 @@ export function createApiServer(
   ): Observation[] {
     const found = new Map<string, Observation>();
     for (const id of decision?.observationIds ?? []) {
-      const observation = store.getObservation(id);
+      const observation = store.getObservation(id, decision?.policyId);
       if (observation) found.set(observation.id, observation);
     }
     const bundle = receipt?.evidenceBundle as
@@ -603,7 +603,7 @@ export function createApiServer(
       }
     }
 
-    const drained = outbox.drain(timestamp.toISOString());
+    const drained = outbox.drain(now().toISOString());
     for (const result of results) {
       const decision = enqueued.find((item) => item.id === result.decision.id);
       if (!decision) continue;
