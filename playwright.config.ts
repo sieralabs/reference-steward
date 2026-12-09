@@ -5,6 +5,7 @@ const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${port}`;
 const databasePath =
   process.env.E2E_DATABASE_PATH ?? "/tmp/reference-steward-e2e.sqlite";
 const adminToken = process.env.STEWARD_ADMIN_TOKEN ?? "e2e-admin";
+const shellQuote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -20,11 +21,12 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: `rm -f ${databasePath} ${databasePath}-shm ${databasePath}-wal && pnpm start`,
+        command: `rm -f -- ${shellQuote(databasePath)} ${shellQuote(`${databasePath}-shm`)} ${shellQuote(`${databasePath}-wal`)} && pnpm start`,
         env: {
           PORT: String(port),
           HOST: "127.0.0.1",
           DATABASE_URL: `file:${databasePath}`,
+          STEWARD_DB_PATH: databasePath,
           STEWARD_ADMIN_TOKEN: adminToken,
           SEED_DEMO: "0",
           STEWARD_ALLOW_FIXTURE_SIGNER: "0",

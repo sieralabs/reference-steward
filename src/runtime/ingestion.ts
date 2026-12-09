@@ -61,6 +61,8 @@ export interface ProviderIngestionOptions {
   ledger?: DurableRateLedger;
   logger?: ProviderLogger;
   metadataIntervalMs?: number;
+  /** Maximum age for cached pool metadata to participate in a live decision. */
+  metadataMaxAgeMs?: number;
   evidenceIntervalMs?: number;
   policiesPerCycle?: number;
   ohlcvTimeframe?: "day" | "hour" | "minute";
@@ -149,6 +151,8 @@ const DEFAULT_LOGGER: ProviderLogger = {
   info: (message) => console.log(`[ingestion] ${message}`),
   error: (message) => console.error(`[ingestion] ${message}`),
 };
+
+const DEFAULT_METADATA_MAX_AGE_MS = 5 * 60_000;
 
 const numeric = (value: unknown): number | undefined => {
   if (typeof value === "number" && Number.isFinite(value)) return value;
@@ -348,6 +352,7 @@ export class ProviderIngestion {
   private readonly metadataScheduler: StewardScheduler;
   private readonly evidenceScheduler: StewardScheduler;
   private readonly policiesPerCycle: number;
+  private readonly metadataMaxAgeMs: number;
   private readonly ohlcvTimeframe: "day" | "hour" | "minute";
   private readonly ohlcvAggregate: number;
   private readonly ohlcvLimit: number;
@@ -373,6 +378,10 @@ export class ProviderIngestion {
     this.ledger = options.ledger;
     this.logger = options.logger ?? DEFAULT_LOGGER;
     this.policiesPerCycle = Math.max(1, options.policiesPerCycle ?? 3);
+    this.metadataMaxAgeMs = Math.max(
+      1,
+      options.metadataMaxAgeMs ?? DEFAULT_METADATA_MAX_AGE_MS,
+    );
     this.ohlcvTimeframe = options.ohlcvTimeframe ?? "minute";
     this.ohlcvAggregate = options.ohlcvAggregate ?? 5;
     this.ohlcvLimit = options.ohlcvLimit ?? 100;
@@ -475,7 +484,7 @@ export class ProviderIngestion {
   }
 
   private async doRunEvidenceCycle(): Promise<void> {
-    if (!this.metadata.size) {
+    if (!this.metadata.size || !this.metadataIsFresh(this.now())) {
       try {
         await this.refreshMetadata();
       } catch (error) {
@@ -491,7 +500,11 @@ export class ProviderIngestion {
       return;
     }
     const selected = this.selectPolicies(policies);
+    // This is the cycle's request-start clock. The publication clock below is
+    // sampled only after all provider awaits, so a slow cycle cannot evaluate
+    // evidence against a timestamp that has already expired.
     const fetchedAt = this.now().toISOString();
+    let publicationAt = fetchedAt;
     let enqueued = 0;
     for (const policy of selected) {
       try {
@@ -540,17 +553,20 @@ export class ProviderIngestion {
           );
           continue;
         }
+        const publishedAt = this.now();
+        publicationAt = publishedAt.toISOString();
+        if (!this.metadataIsFresh(publishedAt)) observations.length = 0;
         enqueueReplayablePolicyCycle(
           {
             store: this.store,
             outbox: this.outbox,
             engine: this.engine,
-            now: () => new Date(fetchedAt),
+            now: () => publishedAt,
             ...(this.idFactory ? { idFactory: this.idFactory } : {}),
           },
           policy,
           observations,
-          new Date(fetchedAt),
+          publishedAt,
         );
         enqueued += 1;
       } catch (error) {
@@ -558,14 +574,15 @@ export class ProviderIngestion {
       }
     }
     try {
-      const drained = this.outbox.drain(fetchedAt);
+      publicationAt = this.now().toISOString();
+      const drained = this.outbox.drain(publicationAt);
       if (drained.errors.length) {
         this.lastError = drained.errors.map((error) => error.error).join("; ");
       }
     } catch (error) {
       this.recordError("outbox drain", error);
     } finally {
-      this.lastEvidenceAt = fetchedAt;
+      this.lastEvidenceAt = publicationAt;
       this.lastDecisions = enqueued;
     }
   }
@@ -584,6 +601,7 @@ export class ProviderIngestion {
   }
 
   private selectPools(policy: Policy): string[] {
+    if (!this.metadataIsFresh(this.now())) return [];
     const eligible = policy.approvedPoolAddresses.filter((poolAddress) => {
       const metadata = this.metadata.get(poolAddress);
       return Boolean(
@@ -612,6 +630,18 @@ export class ProviderIngestion {
     const count = Math.min(policy.corroborationThreshold, ordered.length);
     this.poolCursor.set(policy.id, cursor + count);
     return ordered.slice(0, count);
+  }
+
+  private metadataIsFresh(now: Date): boolean {
+    if (!this.lastMetadataAt) return false;
+    const metadataAt = Date.parse(this.lastMetadataAt);
+    const nowMs = now.getTime();
+    return (
+      Number.isFinite(metadataAt) &&
+      Number.isFinite(nowMs) &&
+      metadataAt <= nowMs &&
+      nowMs - metadataAt <= this.metadataMaxAgeMs
+    );
   }
 
   private recordError(scope: string, error: unknown): void {

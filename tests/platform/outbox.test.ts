@@ -5,7 +5,7 @@ import {
   OutboxValidationError,
   resolveStatus,
 } from "../../src/platform/outbox/service";
-import { Decision, Policy } from "../../src/platform/types";
+import { Decision, Observation, Policy } from "../../src/platform/types";
 
 function policy(): Policy {
   return {
@@ -44,6 +44,22 @@ function bundleFor(value: Decision) {
     policy: policy(),
     observations: [],
     decision: value,
+  };
+}
+
+function observation(
+  id: string,
+  fetchedAt = "2026-12-10T00:00:00.000Z",
+): Observation {
+  return {
+    id,
+    policyId: "p",
+    poolAddress: "pool-a",
+    network: "solana",
+    baseMint: "base",
+    quoteMint: "quote",
+    dex: "dex",
+    fetchedAt,
   };
 }
 
@@ -139,6 +155,57 @@ describe("outbox drain", () => {
         { status: "live", pool: "pool-b" },
       ],
     );
+    store.close();
+  });
+
+  it("allows identical duplicate selected observations", () => {
+    const store = new PlatformStore();
+    store.putPolicy({ ...policy(), maxObservationAgeMs: 60 * 60_000 });
+    const outbox = new OutboxService(store);
+    const value = {
+      ...decision("duplicate-observation", "publish", "pool-a"),
+      observationIds: ["obs-1"],
+    };
+    const first = observation("obs-1");
+    outbox.enqueue(value, {
+      ...bundleFor(value),
+      observations: [first, { ...first }],
+    });
+
+    const result = outbox.drain("2026-12-10T00:30:00.000Z");
+    assert.equal(result.applied, 1);
+    assert.equal(result.errors.length, 0);
+    assert.equal(store.counts().observations, 1);
+    store.close();
+  });
+
+  it("rejects missing selected observations and conflicting duplicate observations", () => {
+    const store = new PlatformStore();
+    store.putPolicy({ ...policy(), maxObservationAgeMs: 60 * 60_000 });
+    const outbox = new OutboxService(store);
+
+    const missing = {
+      ...decision("missing-observation", "publish", "pool-a"),
+      observationIds: ["missing"],
+    };
+    outbox.enqueue(missing, bundleFor(missing));
+
+    const conflicting = {
+      ...decision("conflicting-observation", "publish", "pool-a"),
+      observationIds: ["obs-2"],
+    };
+    const first = observation("obs-2");
+    outbox.enqueue(conflicting, {
+      ...bundleFor(conflicting),
+      observations: [first, { ...first, priceUsd: 2 }],
+    });
+
+    const result = outbox.drain("2026-12-10T00:30:00.000Z");
+    assert.equal(result.applied, 0);
+    assert.equal(result.errors.length, 2);
+    assert.match(result.errors[0]?.error ?? "", /missing selected evidence/);
+    assert.match(result.errors[1]?.error ?? "", /append-only/);
+    assert.equal(store.counts().observations, 0);
     store.close();
   });
 

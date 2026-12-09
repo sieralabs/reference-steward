@@ -130,7 +130,9 @@ class FakeProvider implements CoinGeckoProvider {
   }
 }
 
-function setup() {
+function setup(
+  options: Partial<ConstructorParameters<typeof ProviderIngestion>[0]> = {},
+) {
   const store = new PlatformStore({ path: ":memory:" });
   store.putPolicy(policy());
   const outbox = new OutboxService(store);
@@ -148,6 +150,7 @@ function setup() {
       return () => `test-${++sequence}`;
     })(),
     logger: { info: () => undefined, error: () => undefined },
+    ...options,
   });
   return { store, outbox, provider, ingestion };
 }
@@ -338,6 +341,58 @@ describe("CoinGecko ingestion", () => {
     assert.equal(revision?.activePoolAddress ?? null, null);
     assert.equal(provider.tradeCalls, 0);
     assert.equal(provider.ohlcvCalls, 0);
+  });
+
+  it("does not use metadata beyond its bounded age after a later refresh failure", async () => {
+    let current = Date.parse(NOW);
+    const first = setup({
+      metadataMaxAgeMs: 1_000,
+      now: () => new Date(current),
+    });
+    await first.ingestion.refreshMetadata();
+    await first.ingestion.runEvidenceCycle();
+    assert.equal(first.store.currentRevision("wsol-usdc")?.status, "live");
+
+    current += 1_001;
+    first.provider.metadataError = new Error("provider metadata is down");
+    await first.ingestion.runEvidenceCycle();
+
+    const revision = first.store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "unavailable");
+    assert.equal(revision?.activePoolAddress ?? null, null);
+    assert.equal(first.provider.poolsCalls, 2);
+    assert.equal(first.provider.tradeCalls, 1);
+  });
+
+  it("publishes unavailable when evidence expires during a slow provider cycle", async () => {
+    let current = Date.parse(NOW);
+    const { store, provider, ingestion } = setup({
+      metadataMaxAgeMs: 60 * 60_000,
+      now: () => new Date(current),
+      // The evidence must expire before the delayed response is published.
+      // The first cycle is intentionally started with a fresh observation.
+    });
+    const originalGetOhlcv = provider.getOhlcv.bind(provider);
+    let release!: () => void;
+    const delayed = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    provider.getOhlcv = async (...args) => {
+      await delayed;
+      return originalGetOhlcv(...args);
+    };
+
+    await ingestion.refreshMetadata();
+    const cycle = ingestion.runEvidenceCycle();
+    await new Promise((resolve) => setImmediate(resolve));
+    current += 60 * 60_000 + 1;
+    release();
+    await cycle;
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "unavailable");
+    assert.equal(revision?.activePoolAddress ?? null, null);
+    assert.equal(revision?.timestamp, new Date(current).toISOString());
   });
 
   it("fails closed when no completed candle is available", async () => {

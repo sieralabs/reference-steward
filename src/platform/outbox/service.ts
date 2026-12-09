@@ -172,7 +172,11 @@ export class OutboxService {
       const selected = bundle.observations.filter((observation) =>
         selectedIds.has(observation?.id),
       );
-      if (selected.length !== selectedIds.size) {
+      if (
+        [...selectedIds].some(
+          (id) => !selected.some((observation) => observation.id === id),
+        )
+      ) {
         throw new OutboxValidationError(
           `Decision ${decision.id} is missing selected evidence observations`,
         );
