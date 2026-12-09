@@ -100,6 +100,33 @@ BEFORE DELETE ON receipts
 BEGIN
   SELECT RAISE(ABORT, 'receipts are append-only');
 END;
+    `,
+  },
+  {
+    version: 3,
+    sql: `
+CREATE TABLE observations_scoped(
+  id TEXT NOT NULL,
+  policy_id TEXT NOT NULL,
+  body TEXT NOT NULL,
+  fetched_at TEXT NOT NULL,
+  PRIMARY KEY(policy_id, id)
+);
+INSERT INTO observations_scoped(id, policy_id, body, fetched_at)
+  SELECT id, policy_id, body, fetched_at FROM observations;
+DROP TABLE observations;
+ALTER TABLE observations_scoped RENAME TO observations;
+CREATE INDEX IF NOT EXISTS observations_policy_time ON observations(policy_id, fetched_at);
+CREATE TRIGGER observations_no_update
+BEFORE UPDATE ON observations
+BEGIN
+  SELECT RAISE(ABORT, 'observations are append-only');
+END;
+CREATE TRIGGER observations_no_delete
+BEFORE DELETE ON observations
+BEGIN
+  SELECT RAISE(ABORT, 'observations are append-only');
+END;
 `,
   },
 ];

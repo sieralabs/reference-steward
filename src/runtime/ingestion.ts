@@ -248,11 +248,14 @@ export function buildProviderObservation(
     .slice(-100);
   // OHLCV is denominated in the provider metadata's base token. It is only a
   // valid fallback for the policy price when that token is the policy base.
+  const lastClose = candles.at(-1)?.close;
   const priceUsd =
     basePrice ??
     (input.metadata.baseMint === input.policy.baseMint
-      ? candles.at(-1)?.close
-      : null) ??
+      ? lastClose
+      : lastClose && lastClose > 0
+        ? 1 / lastClose
+        : null) ??
     null;
   return {
     id: `coingecko:${input.policy.id}:${input.metadata.poolAddress}:${input.fetchedAt}`,
@@ -433,10 +436,12 @@ export class ProviderIngestion {
     let enqueued = 0;
     for (const policy of selected) {
       try {
-        const poolAddress = this.selectPool(policy);
-        const metadata = this.metadata.get(poolAddress);
-        let observations: Observation[] = [];
-        if (metadata && metadataForPolicy(policy, [metadata]).length === 1) {
+        const poolAddresses = this.selectPools(policy);
+        const observations: Observation[] = [];
+        for (const poolAddress of poolAddresses) {
+          const metadata = this.metadata.get(poolAddress);
+          if (!metadata || metadataForPolicy(policy, [metadata]).length !== 1)
+            continue;
           try {
             const trades = normalizeProviderTrades(
               await this.client.getTrades(poolAddress),
@@ -450,7 +455,7 @@ export class ProviderIngestion {
               this.ohlcvAggregate,
               this.ohlcvLimit,
             );
-            observations = [
+            observations.push(
               buildProviderObservation({
                 policy,
                 metadata,
@@ -458,10 +463,23 @@ export class ProviderIngestion {
                 candles: ohlcv.data,
                 fetchedAt,
               }),
-            ];
+            );
           } catch (error) {
             this.recordError(`pool ${poolAddress}`, error);
           }
+        }
+        // Provider awaits may overlap a policy update. Never commit evidence
+        // evaluated against an obsolete signed policy.
+        const currentPolicy = this.store.getPolicy(policy.id);
+        if (
+          !currentPolicy ||
+          JSON.stringify(currentPolicy) !== JSON.stringify(policy)
+        ) {
+          this.recordError(
+            `policy ${policy.id}`,
+            "policy changed during evidence fetch",
+          );
+          continue;
         }
         enqueuePolicyCycle(
           {
@@ -506,22 +524,35 @@ export class ProviderIngestion {
     return selected;
   }
 
-  private selectPool(policy: Policy): string {
+  private selectPools(policy: Policy): string[] {
+    const eligible = policy.approvedPoolAddresses.filter((poolAddress) => {
+      const metadata = this.metadata.get(poolAddress);
+      return Boolean(
+        metadata && metadataForPolicy(policy, [metadata]).length === 1,
+      );
+    });
+    if (!eligible.length) return [];
     const current = this.store.currentRevision(policy.id);
     if (
       current?.status === "live" &&
       current.activePoolAddress &&
-      policy.approvedPoolAddresses.includes(current.activePoolAddress)
+      eligible.includes(current.activePoolAddress)
     ) {
-      return current.activePoolAddress;
+      const remaining = eligible.filter(
+        (poolAddress) => poolAddress !== current.activePoolAddress,
+      );
+      return [
+        current.activePoolAddress,
+        ...remaining.slice(0, Math.max(0, policy.corroborationThreshold - 1)),
+      ];
     }
     const cursor = this.poolCursor.get(policy.id) ?? 0;
-    const pool =
-      policy.approvedPoolAddresses[
-        cursor % policy.approvedPoolAddresses.length
-      ];
-    this.poolCursor.set(policy.id, cursor + 1);
-    return pool;
+    const ordered = eligible.map(
+      (_, index) => eligible[(cursor + index) % eligible.length],
+    );
+    const count = Math.min(policy.corroborationThreshold, ordered.length);
+    this.poolCursor.set(policy.id, cursor + count);
+    return ordered.slice(0, count);
   }
 
   private recordError(scope: string, error: unknown): void {

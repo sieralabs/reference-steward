@@ -43,9 +43,11 @@ DATABASE_URL=file:/opt/reference-steward/data/reference-steward.sqlite
 STEWARD_ADMIN_TOKEN=<long-random-value>
 COINGECKO_API_KEY=<secret, or empty to disable ingestion>
 PROVIDER_NETWORK_DISABLED=0
+SEED_DEMO=0
+STEWARD_ALLOW_FIXTURE_SIGNER=0
 ```
 
-Leave `SEED_DEMO=0` in production unless you intentionally want the three demo policies. Keep `STEWARD_ALLOW_FIXTURE_SIGNER=0` outside local tests. The service reads the file through systemd; do not source it into a shell that logs commands.
+Production must set `SEED_DEMO=0`. Demo policies belong only in an explicitly isolated local or test environment with a separate database and credentials. Never enable demo seeding or the fixture signer in production; fixture signatures are not safe production authorization. The service reads the file through systemd; do not source it into a shell that logs commands.
 
 ## Systemd
 

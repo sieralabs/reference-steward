@@ -99,6 +99,14 @@ export function createApiServer(
   const unsubscribe = store.subscribeRevisions((revision) =>
     broadcaster.broadcast(revision),
   );
+  const externalRevisionPoll = setInterval(() => {
+    try {
+      store.pollExternalRevisions();
+    } catch (error) {
+      logger.error(`external revision poll failed: ${messageOf(error)}`);
+    }
+  }, 250);
+  externalRevisionPoll.unref?.();
 
   const server = createServer((request, response) => {
     void route(request, response).catch((error: unknown) => {
@@ -324,7 +332,7 @@ export function createApiServer(
           observations: [],
           decision,
         });
-        const drained = outbox.drain(timestamp.toISOString());
+        const drained = outbox.drain(timestamp.toISOString(), policy.id);
         if (drained.errors.length > 0) {
           throw new Error(
             `policy update could not invalidate the feed: ${drained.errors[0].error}`,
@@ -661,6 +669,7 @@ export function createApiServer(
   server.shutdown = () => {
     shutdownPromise ??= (async () => {
       unsubscribe();
+      clearInterval(externalRevisionPoll);
       broadcaster.close();
       await new Promise<void>((resolve) => {
         server.close(() => resolve());
@@ -674,6 +683,7 @@ export function createApiServer(
   };
   server.on("close", () => {
     unsubscribe();
+    clearInterval(externalRevisionPoll);
     broadcaster.close();
   });
 

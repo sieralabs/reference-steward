@@ -133,9 +133,8 @@ export const fixtureEvaluator: DecisionEvaluator = (policy, observations) => {
 };
 
 /**
- * Default evaluator for a durable store. The application injects the real
- * backend policy engine; without one the CLI can still verify bundle hashes
- * and stored decision consistency, but it labels the evaluator as recorded.
+ * Legacy evaluator retained for callers that explicitly request recorded-field
+ * comparison. Durable CLI dependencies use backendReplayEvaluator instead.
  */
 export const recordedDecisionEvaluator: DecisionEvaluator = (
   policy,
@@ -156,16 +155,34 @@ export const recordedDecisionEvaluator: DecisionEvaluator = (
   };
 };
 
-/** Adapts the real backend engine to the three-argument replay contract. */
+/** Adapts the real backend engine to the replay contract with historical context. */
 export function backendReplayEvaluator(
   policy: Policy,
   observations: Observation[],
+  context?: { timestamp?: string; recordedDecision?: Decision },
 ): ReturnType<DecisionEvaluator> {
+  const recorded = context?.recordedDecision;
+  const state =
+    recorded?.activePoolAddress && recorded.action !== "restore"
+      ? {
+          status:
+            recorded.action === "rollback"
+              ? ("unavailable" as const)
+              : ("live" as const),
+          activePoolAddress: recorded.activePoolAddress,
+          consecutiveFailures: 0,
+          candidateVotes: 0,
+        }
+      : {
+          status: "unavailable" as const,
+          consecutiveFailures: 0,
+          candidateVotes: 0,
+        };
   const result = createBackendPolicyEngine()(
     policy,
-    { status: "unavailable", consecutiveFailures: 0, candidateVotes: 0 },
+    state,
     observations,
-    new Date(FIXTURE_TIMESTAMP),
+    new Date(context?.timestamp ?? FIXTURE_TIMESTAMP),
   );
   return {
     policyId: policy.id,
@@ -457,6 +474,7 @@ async function runLiveCycle(
     engine: createBackendPolicyEngine(),
     client,
     ledger,
+    policiesPerCycle: Math.max(1, store.listPolicies().length),
     metadataIntervalMs: 0,
     evidenceIntervalMs: 0,
     logger: { info: () => undefined, error: () => undefined },
@@ -480,20 +498,28 @@ async function runLiveCycle(
       : undefined;
     return { revision, decision, receiptId: receipt?.id ?? null };
   });
+  const failures =
+    policies.length === 0
+      ? [
+          {
+            bundleId: "",
+            status: "no-policies",
+            reasons: ["No policy is registered"],
+          },
+        ]
+      : outcomes
+          .map((outcome, index) => ({ outcome, index }))
+          .filter(({ outcome }) => !outcome.decision)
+          .map(({ index }) => ({
+            bundleId: policies[index]?.id ?? "",
+            status: "not-evaluated",
+            reasons: ["Policy did not produce a decision"],
+          }));
   return {
-    ok: policies.length > 0,
+    ok: failures.length === 0,
     mode: "store",
     checked: policies.length,
-    failures:
-      policies.length === 0
-        ? [
-            {
-              bundleId: "",
-              status: "no-policies",
-              reasons: ["No policy is registered"],
-            },
-          ]
-        : [],
+    failures,
     results: [],
     cycle: {
       decisions: outcomes
@@ -533,9 +559,7 @@ export async function createCliDependencies(
           : resolveDatabasePath(env as NodeJS.ProcessEnv),
     });
   const seed = mode === "fixture" ? seedFixtureStore(store) : undefined;
-  const evaluator =
-    options.evaluator ??
-    (mode === "fixture" ? backendReplayEvaluator : recordedDecisionEvaluator);
+  const evaluator = options.evaluator ?? backendReplayEvaluator;
   const replay = options.replay ?? new ReplayService(store, evaluator);
   const rpc =
     options.rpc ?? (mode === "fixture" ? createFixtureRpc(store) : undefined);

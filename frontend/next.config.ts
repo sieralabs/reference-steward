@@ -2,7 +2,7 @@ import type { NextConfig } from "next";
 
 const proxyTarget = process.env.STEWARD_API_PROXY_TARGET?.replace(/\/+$/, "");
 
-const apiPrefixes = ["/policies", "/feed", "/receipt", "/lineage"];
+const apiPrefixes = ["/policies", "/feed", "/stream", "/receipt", "/lineage"];
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

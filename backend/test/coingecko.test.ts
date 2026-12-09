@@ -418,3 +418,83 @@ test("observe keeps incomplete candles so the policy boundary can reject them", 
     /Incomplete candles/,
   );
 });
+
+test("keyed requests require HTTPS and disable redirects", async () => {
+  assert.throws(
+    () => new CoinGeckoClient({ apiKey: "key", baseUrl: "http://cg.test" }),
+    /HTTPS/,
+  );
+  let init: { redirect?: "error"; signal?: AbortSignal } | undefined;
+  const client = new CoinGeckoClient({
+    apiKey: "key",
+    baseUrl: "https://cg.test",
+    retries: 0,
+    transport: async (_url, request) => {
+      init = request;
+      return { status: 200, json: async () => ({ ok: true }) };
+    },
+  });
+  await client.searchPools("mint");
+  assert.equal(init?.redirect, "error");
+  assert.ok(init?.signal);
+});
+
+test("request deadline aborts a response body that never completes", async () => {
+  const client = new CoinGeckoClient({
+    apiKey: "key",
+    baseUrl: "https://cg.test",
+    retries: 0,
+    timeoutMs: 5,
+    transport: async (_url, request) => {
+      await new Promise<void>((resolve) => {
+        request.signal?.addEventListener("abort", () => resolve(), {
+          once: true,
+        });
+      });
+      return {
+        status: 200,
+        json: async () => new Promise<unknown>(() => undefined),
+      };
+    },
+  });
+  await assert.rejects(client.searchPools("mint"));
+});
+
+test("OHLCV aggregate constraints match provider-supported values", async () => {
+  const { client } = makeClient();
+  await client.getOhlcv("pool", "hour", 4);
+  await client.getOhlcv("pool", "hour", 12);
+  assert.throws(() => client.getOhlcv("pool", "hour", 2), /Hour/);
+  assert.throws(() => client.getOhlcv("pool", "day", 4), /Day/);
+});
+
+test("OHLCV completion uses the request-start clock, not body delivery time", async () => {
+  let clock = Date.parse("2026-12-09T23:30:00.000Z");
+  const { client } = makeClient(
+    () => ({
+      body: {
+        data: {
+          attributes: { ohlcv_list: [ohlcvRow("2026-12-09T23:00:00.000Z")] },
+        },
+      },
+    }),
+    { now: () => new Date(clock) },
+  );
+  const pending = client.getOhlcv("pool", "hour");
+  clock = Date.parse("2026-12-10T01:00:00.000Z");
+  const result = await pending;
+  assert.equal(result.all[0].complete, false);
+});
+
+test("malformed trade pages and continuations fail closed", async () => {
+  const badData = makeClient(() => ({ body: { data: {} } }));
+  await assert.rejects(badData.client.getTrades("pool"), /trade page data/);
+
+  const badCursor = makeClient(() => ({
+    body: { data: [], meta: { next_cursor: 7 } },
+  }));
+  await assert.rejects(
+    badCursor.client.getTrades("pool"),
+    /continuation cursor/,
+  );
+});

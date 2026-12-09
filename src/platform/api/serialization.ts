@@ -182,8 +182,15 @@ export function normalizeObservationInput(
     "observation.poolAddress",
   );
   const fetchedAtRaw = input.fetchedAt;
+  if (fetchedAtRaw !== undefined && fetchedAtRaw !== null) {
+    if (
+      typeof fetchedAtRaw !== "string" ||
+      Number.isNaN(Date.parse(fetchedAtRaw))
+    )
+      throw new PolicyInputError("observation.fetchedAt must be a valid date");
+  }
   const fetchedAt =
-    typeof fetchedAtRaw === "string" && !Number.isNaN(Date.parse(fetchedAtRaw))
+    typeof fetchedAtRaw === "string"
       ? fetchedAtRaw
       : (options.now ?? new Date()).toISOString();
   const priceUsd =
@@ -195,6 +202,8 @@ export function normalizeObservationInput(
     Number.isInteger(input.completeCandles)
       ? Math.max(0, input.completeCandles)
       : undefined;
+  if (completeCandles !== undefined && completeCandles > 500)
+    throw new PolicyInputError("observation.completeCandles is too large");
 
   let trades: unknown[] | undefined;
   if (Array.isArray(input.trades)) trades = input.trades;

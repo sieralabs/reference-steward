@@ -267,6 +267,17 @@ test("invalid policies and timestamps are rejected at the evaluate boundary", ()
   assert.equal(malformed.decision.action, "hold");
 });
 
+test("malformed rejected timestamps do not break canonical evidence assembly", () => {
+  const malformed = orca({
+    fetchedAt: "not-a-date",
+    trades: [{ ...orca().trades[0], timestamp: "also-not-a-date" }],
+  });
+  const result = evaluate(policy(), initialPolicyState(), [malformed], now);
+  assert.equal(result.state.status, "unavailable");
+  assert.equal(result.decision.action, "hold");
+  assert.match(result.decision.evidenceHash, /^[0-9a-f]{64}$/);
+});
+
 test("live state without an approved active pool is repaired, never emitted as live", () => {
   const withoutPool: PolicyState = {
     status: "live",

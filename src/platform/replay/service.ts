@@ -17,6 +17,7 @@ export interface ReplayStore {
   listReceipts(): Receipt[];
   getDecision(id: string): Decision | undefined;
   getPolicy(id: string): Policy | undefined;
+  getPolicyVersion?(policyId: string, version: number): Policy | undefined;
 }
 
 export interface ReplayContext {
@@ -330,18 +331,19 @@ export class ReplayService {
 
   replayAll(): ReplayResult[] {
     try {
-      return this.store
-        .listReceipts()
-        .map((receipt) => this.replay(receipt.evidenceBundleId));
+      const receipts = this.store.listReceipts();
+      return receipts.map((receipt) =>
+        this.replay(receipt.evidenceBundleId, receipts),
+      );
     } catch {
       return [];
     }
   }
 
-  replay(bundleId: string): ReplayResult {
+  replay(bundleId: string, receiptSnapshot?: Receipt[]): ReplayResult {
     let receipts: Receipt[];
     try {
-      receipts = this.store.listReceipts();
+      receipts = receiptSnapshot ?? this.store.listReceipts();
     } catch {
       return emptyResult(
         bundleId,
@@ -480,15 +482,25 @@ export class ReplayService {
       };
     }
 
+    const bundlePolicyVersion =
+      typeof policy.version === "number" ? policy.version : undefined;
+    const bundleDecisionVersion =
+      typeof (recordedDecision as Record<string, unknown>).policyVersion ===
+      "number"
+        ? ((recordedDecision as Record<string, unknown>)
+            .policyVersion as number)
+        : bundlePolicyVersion;
+    const evaluationPolicy =
+      (bundleDecisionVersion === undefined
+        ? undefined
+        : this.safeGetPolicyVersion(policy.id, bundleDecisionVersion)) ??
+      policy;
     const storedPolicy = this.safeGetPolicy(policy.id);
     const storedDecision = this.safeGetDecision(recordedDecision.id);
     const expectedDecision = storedDecision ?? recordedDecision;
     const decisionSource: "store" | "bundle" = storedDecision
       ? "store"
       : "bundle";
-
-    const bundlePolicyVersion =
-      typeof policy.version === "number" ? policy.version : undefined;
     if (
       storedPolicy &&
       typeof storedPolicy.version === "number" &&
@@ -502,6 +514,23 @@ export class ReplayService {
           storedPolicy.version,
           bundlePolicyVersion,
           "Bundle was captured against a different policy version than the current store",
+        ),
+      );
+    }
+
+    if (storedDecision) {
+      mismatches.push(
+        ...compareDecisions(
+          normalizeDecision(recordedDecision, {
+            policyId: policy.id,
+            policyVersion: bundleDecisionVersion,
+            observationIds: observations.map((item) => item.id),
+          }),
+          normalizeDecision(storedDecision, {
+            policyId: policy.id,
+            policyVersion: bundleDecisionVersion,
+            observationIds: observations.map((item) => item.id),
+          }),
         ),
       );
     }
@@ -526,10 +555,10 @@ export class ReplayService {
 
     let actualDecision: ReplayDecision;
     try {
-      actualDecision = this.evaluate(policy, observations, {
+      actualDecision = this.evaluate(evaluationPolicy, observations, {
         timestamp: recordedDecision.timestamp,
         recordedDecision: expectedDecision,
-        policy,
+        policy: evaluationPolicy,
       });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -631,6 +660,17 @@ export class ReplayService {
   private safeGetPolicy(policyId: string): Policy | undefined {
     try {
       return this.store.getPolicy?.(policyId);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private safeGetPolicyVersion(
+    policyId: string,
+    version: number,
+  ): Policy | undefined {
+    try {
+      return this.store.getPolicyVersion?.(policyId, version);
     } catch {
       return undefined;
     }

@@ -72,7 +72,7 @@ export class OutboxService {
     });
   }
 
-  drain(now = new Date().toISOString()): OutboxDrainResult {
+  drain(now = new Date().toISOString(), policyId?: string): OutboxDrainResult {
     const result: OutboxDrainResult = {
       processed: 0,
       applied: 0,
@@ -82,7 +82,11 @@ export class OutboxService {
       receipts: [],
     };
 
-    for (const event of this.store.pendingOutbox()) {
+    for (const event of this.store
+      .pendingOutbox()
+      .filter(
+        (item) => policyId === undefined || item.decision.policyId === policyId,
+      )) {
       result.processed += 1;
       try {
         const outcome = this.store.transaction(() =>
@@ -116,6 +120,16 @@ export class OutboxService {
     validateBundle(decision, bundle);
 
     const policy = this.store.getPolicy(decision.policyId);
+    if (
+      policy &&
+      ((decision.policyVersion !== undefined &&
+        decision.policyVersion !== policy.version) ||
+        (typeof bundle.policy.version === "number" &&
+          bundle.policy.version !== policy.version))
+    ) {
+      this.store.markOutboxApplied(eventId, now);
+      return { skipped: true };
+    }
     const hash = evidenceHash(bundle);
     const previous = this.store.currentRevision(decision.policyId);
     const existingRevision = this.store.getRevisionByDecision(decision.id);
@@ -147,6 +161,26 @@ export class OutboxService {
       throw new OutboxValidationError(
         `Policy ${decision.policyId} is not registered; refusing to publish a live decision`,
       );
+    }
+
+    if (
+      policy.maxObservationAgeMs !== undefined &&
+      LIVE_ACTIONS.has(decision.action)
+    ) {
+      const nowMs = Date.parse(now);
+      for (const observation of bundle.observations) {
+        const fetchedMs = Date.parse(observation.fetchedAt);
+        if (
+          Number.isNaN(fetchedMs) ||
+          Number.isNaN(nowMs) ||
+          fetchedMs > nowMs ||
+          nowMs - fetchedMs > policy.maxObservationAgeMs
+        ) {
+          throw new OutboxValidationError(
+            `Observation ${observation.id} is stale or has an invalid fetchedAt`,
+          );
+        }
+      }
     }
 
     for (const observation of bundle.observations) {

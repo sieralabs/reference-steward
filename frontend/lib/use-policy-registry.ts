@@ -121,6 +121,7 @@ export function usePolicyRegistry() {
 
       if (
         historyResult.status === "fulfilled" &&
+        historyResult.value.revisions.length > 0 &&
         historyIsCurrent(policyId, historyResult.value)
       ) {
         updateEntry(policyId, {
@@ -195,7 +196,10 @@ export function usePolicyRegistry() {
       updateEntry(policyId, { historyLoading: true, historyError: null });
       try {
         const history = await feedClient.getHistory(policyId);
-        if (!historyIsCurrent(policyId, history)) {
+        if (
+          history.revisions.length === 0 ||
+          !historyIsCurrent(policyId, history)
+        ) {
           updateEntry(policyId, {
             historyLoading: false,
             historyError: null,

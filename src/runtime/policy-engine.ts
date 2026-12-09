@@ -33,7 +33,16 @@ export function createBackendPolicyEngine(): PolicyEngine {
       now.toISOString(),
     );
     const activePoolAddress = evaluated.decision.poolAddress;
-    const priceUsd = priceForPool(backendObservations, activePoolAddress);
+    const selectedObservationId = evaluated.decision.evidence.find(
+      (pointer) =>
+        pointer.accepted && pointer.poolAddress === activePoolAddress,
+    )?.observationId;
+    const priceUsd = priceForSelectedObservation(
+      observations,
+      activePoolAddress,
+      selectedObservationId,
+      policy.baseMint,
+    );
     return {
       action: evaluated.decision.action,
       reason: evaluated.decision.reason,
@@ -128,19 +137,21 @@ function toBackendObservation(observation: Observation): BackendObservation {
   };
 }
 
-function priceForPool(
-  observations: BackendObservation[],
+function priceForSelectedObservation(
+  observations: Observation[],
   poolAddress: string | undefined,
+  observationId: string | undefined,
+  policyBaseMint: string,
 ): number | null | undefined {
-  if (!poolAddress) return undefined;
+  if (!poolAddress || !observationId) return undefined;
   const observation = observations.find(
-    (item) => item.poolAddress === poolAddress,
+    (item) => item.id === observationId && item.poolAddress === poolAddress,
   );
   if (!observation) return undefined;
-  const platformPrice = (
-    observation as BackendObservation & { priceUsd?: number | null }
-  ).priceUsd;
-  if (typeof platformPrice === "number") return platformPrice;
-  const candle = observation.candles.at(-1);
-  return candle ? candle.close : undefined;
+  if (typeof observation.priceUsd === "number") return observation.priceUsd;
+  const candle = observation.candles?.at(-1) as Candle | undefined;
+  if (!candle || candle.close <= 0) return undefined;
+  return observation.baseMint === policyBaseMint
+    ? candle.close
+    : 1 / candle.close;
 }

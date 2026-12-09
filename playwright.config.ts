@@ -4,6 +4,7 @@ const port = Number(process.env.E2E_PORT ?? 3112);
 const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${port}`;
 const databasePath =
   process.env.E2E_DATABASE_PATH ?? "/tmp/reference-steward-e2e.sqlite";
+const adminToken = process.env.STEWARD_ADMIN_TOKEN ?? "e2e-admin";
 
 export default defineConfig({
   testDir: "tests/e2e",
@@ -19,7 +20,7 @@ export default defineConfig({
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {
-        command: `rm -f ${databasePath} ${databasePath}-shm ${databasePath}-wal && PORT=${port} HOST=127.0.0.1 DATABASE_URL=file:${databasePath} STEWARD_ADMIN_TOKEN=e2e-admin NODE_ENV=production pnpm start`,
+        command: `rm -f ${databasePath} ${databasePath}-shm ${databasePath}-wal && PORT=${port} HOST=127.0.0.1 DATABASE_URL=file:${databasePath} STEWARD_ADMIN_TOKEN=${adminToken} SEED_DEMO=0 STEWARD_ALLOW_FIXTURE_SIGNER=0 PROVIDER_NETWORK_DISABLED=1 NODE_ENV=production pnpm start`,
         url: `${baseURL}/health`,
         reuseExistingServer: false,
         timeout: 120_000,

@@ -175,3 +175,33 @@ test("candle filtering is explicit and canonical hashing is stable", () => {
   assert.equal(filterCompleteCandles(candles).length, 1);
   assert.equal(hashEvidence({ b: 2, a: 1 }), hashEvidence({ a: 1, b: 2 }));
 });
+
+test("omitted evaluation clocks skip freshness and age checks", () => {
+  assert.doesNotThrow(() =>
+    validateObservation(
+      observation({
+        fetchedAt: "2099-01-01T00:00:00.000Z",
+        trades: [tradeAt("2099-01-01T00:00:00.000Z")],
+        candles: [candleAt("2098-12-31T23:00:00.000Z")],
+      }),
+      policy(),
+    ),
+  );
+});
+
+test("candle duplicates are keyed by parsed instants", () => {
+  assert.throws(
+    () =>
+      validateObservation(
+        observation({
+          candles: [
+            candleAt("2026-12-09T22:00:00.000Z"),
+            candleAt("2026-12-09T17:00:00-05:00"),
+          ],
+        }),
+        policy(),
+        now,
+      ),
+    /Duplicate candle timestamp/,
+  );
+});

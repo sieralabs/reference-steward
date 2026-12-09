@@ -89,6 +89,20 @@ function sanitizeState(policy: Policy, state: PolicyState): PolicyState {
 
 const evidenceKey = (pointer: EvidencePointer): string =>
   `${pointer.poolAddress}\u0000${pointer.observationId}\u0000${pointer.accepted ? "1" : "0"}\u0000${pointer.reason}`;
+const safeObservationEvidence = (observation: Observation): unknown => {
+  try {
+    return canonicalObservationEvidence(observation);
+  } catch {
+    return {
+      invalidObservation: true,
+      id: typeof observation?.id === "string" ? observation.id : "",
+      poolAddress:
+        typeof observation?.poolAddress === "string"
+          ? observation.poolAddress
+          : "",
+    };
+  }
+};
 
 /**
  * Pure policy state machine.
@@ -130,10 +144,11 @@ export function evaluate(
   const ordered = sortObservations(observations);
   const registry = new SourceRegistry(policy);
   for (const observation of ordered) registry.add(observation);
+  const baseline = registry.all();
 
   const results = new Map<Observation, CorroborationResult>();
   for (const observation of ordered)
-    results.set(observation, registry.corroborate(observation, now));
+    results.set(observation, registry.corroborate(observation, now, baseline));
 
   const byPool = new Map<string, Candidate>();
   for (const observation of ordered) {
@@ -264,7 +279,7 @@ export function evaluate(
     next.status === "live" ? next.activePoolAddress : undefined;
   const evidenceHash = hashEvidence({
     policy,
-    observations: uniqueObservations(ordered).map(canonicalObservationEvidence),
+    observations: uniqueObservations(ordered).map(safeObservationEvidence),
     state: inputState,
     next,
     action,

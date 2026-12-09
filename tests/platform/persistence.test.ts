@@ -132,7 +132,7 @@ describe("SQLite persistence", () => {
           journal_mode: string;
         }>;
         assert.equal(journal[0]?.journal_mode, "wal");
-        assert.deepEqual(appliedMigrationVersions(observer), [1, 2]);
+        assert.deepEqual(appliedMigrationVersions(observer), [1, 2, 3]);
         assert.throws(
           () => observer.prepare("UPDATE observations SET body = ?").run("{}"),
           /append-only/,
@@ -222,6 +222,60 @@ describe("SQLite persistence", () => {
     } finally {
       store.close();
       rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("scopes identical observation ids by policy", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    try {
+      const first = {
+        id: "shared-observation",
+        policyId: "wsol-usdc",
+        poolAddress: "pool-primary",
+        network: "solana",
+        baseMint: "base",
+        quoteMint: "quote",
+        dex: "fixture",
+        fetchedAt: "2026-12-10T00:00:00.000Z",
+      };
+      const second = { ...first, policyId: "other-policy" };
+      assert.equal(store.putObservation(first), true);
+      assert.equal(store.putObservation(second), true);
+      assert.equal(store.listObservations("wsol-usdc").length, 1);
+      assert.equal(store.listObservations("other-policy").length, 1);
+      assert.throws(
+        () => store.putObservation({ ...first, poolAddress: "pool-other" }),
+        AppendOnlyViolationError,
+      );
+    } finally {
+      store.close();
+    }
+  });
+
+  it("rejects a receipt conflict through either receipt id or decision id", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    try {
+      const base = {
+        id: "receipt-a",
+        policyId: "wsol-usdc",
+        decisionId: "decision-a",
+        evidenceBundleId: "bundle-a",
+        evidenceBundle: {},
+        evidenceHash: "hash-a",
+        memoStatus: "pending" as const,
+        createdAt: "2026-12-10T00:00:00.000Z",
+      };
+      store.putReceipt(base);
+      assert.throws(
+        () => store.putReceipt({ ...base, evidenceHash: "hash-b" }),
+        AppendOnlyViolationError,
+      );
+      assert.throws(
+        () => store.putReceipt({ ...base, id: "receipt-b" }),
+        AppendOnlyViolationError,
+      );
+    } finally {
+      store.close();
     }
   });
 

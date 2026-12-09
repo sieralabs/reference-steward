@@ -123,6 +123,7 @@ export class PlatformStore {
   private transactionDepth = 0;
   private pendingRevisions: FeedRevision[] = [];
   private readonly listeners = new Set<RevisionListener>();
+  private readonly seenRevisions = new Map<string, number>();
   private closed = false;
 
   constructor(options: string | PlatformStoreOptions = {}) {
@@ -139,6 +140,13 @@ export class PlatformStore {
     this.db.pragma("synchronous = NORMAL");
     this.db.pragma("busy_timeout = 5000");
     migrate(this.db);
+    for (const row of this.db
+      .prepare(
+        "SELECT policy_id, COALESCE(MAX(revision), 0) AS revision FROM feed_revisions GROUP BY policy_id",
+      )
+      .all() as Array<{ policy_id: string; revision: number }>) {
+      this.seenRevisions.set(row.policy_id, Number(row.revision));
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -210,6 +218,7 @@ export class PlatformStore {
     const events = this.pendingRevisions;
     this.pendingRevisions = [];
     for (const revision of events) {
+      this.seenRevisions.set(revision.policyId, revision.revision);
       for (const listener of [...this.listeners]) {
         try {
           listener(clone(revision));
@@ -218,6 +227,29 @@ export class PlatformStore {
         }
       }
     }
+  }
+
+  /** Delivers revisions committed by another SQLite connection. */
+  pollExternalRevisions(): number {
+    let delivered = 0;
+    const rows = this.db
+      .prepare("SELECT body FROM feed_revisions ORDER BY policy_id, revision")
+      .all() as Array<{ body: string }>;
+    for (const row of rows) {
+      const revision = parseRow<FeedRevision>(row);
+      const seen = this.seenRevisions.get(revision.policyId) ?? 0;
+      if (revision.revision <= seen) continue;
+      this.seenRevisions.set(revision.policyId, revision.revision);
+      delivered += 1;
+      for (const listener of [...this.listeners]) {
+        try {
+          listener(clone(revision));
+        } catch {
+          // A broken subscriber must never affect durable state.
+        }
+      }
+    }
+    return delivered;
   }
 
   // ---------------------------------------------------------------------------
@@ -343,17 +375,25 @@ export class PlatformStore {
         observation.fetchedAt || new Date().toISOString(),
       );
     if (result.changes > 0) return true;
-    const existing = this.getObservation(observation.id);
+    const existing = this.getObservation(observation.id, observation.policyId);
     if (existing && !sameJson(existing, observation)) {
       throw new AppendOnlyViolationError("Observation", observation.id);
     }
     return false;
   }
 
-  getObservation(id: string): Observation | undefined {
-    const row = this.db
-      .prepare("SELECT body FROM observations WHERE id = ?")
-      .get(id) as { body: string } | undefined;
+  getObservation(id: string, policyId?: string): Observation | undefined {
+    const row = policyId
+      ? (this.db
+          .prepare(
+            "SELECT body FROM observations WHERE id = ? AND policy_id = ?",
+          )
+          .get(id, policyId) as { body: string } | undefined)
+      : (this.db
+          .prepare(
+            "SELECT body FROM observations WHERE id = ? ORDER BY policy_id LIMIT 1",
+          )
+          .get(id) as { body: string } | undefined);
     return row && clone(parseRow<Observation>(row));
   }
 
@@ -520,6 +560,19 @@ export class PlatformStore {
     const existing = this.getReceipt(receipt.id);
     if (existing && !sameJson(existing, receipt)) {
       throw new AppendOnlyViolationError("Receipt", receipt.id);
+    }
+    const byDecision = this.getReceiptByDecision(receipt.decisionId);
+    if (byDecision && byDecision.id !== receipt.id) {
+      throw new AppendOnlyViolationError(
+        "Receipt for decision",
+        receipt.decisionId,
+      );
+    }
+    if (byDecision && !sameJson(byDecision, receipt)) {
+      throw new AppendOnlyViolationError(
+        "Receipt for decision",
+        receipt.decisionId,
+      );
     }
   }
 

@@ -75,7 +75,11 @@ export class SourceRegistry {
     return sortObservations(values);
   }
 
-  corroborate(candidate: Observation, now = Date.now()): CorroborationResult {
+  corroborate(
+    candidate: Observation,
+    now = Date.now(),
+    baseline: readonly Observation[] = this.all(),
+  ): CorroborationResult {
     const observationId =
       typeof candidate?.id === "string" ? candidate.id : "unknown";
     const poolAddress =
@@ -105,9 +109,9 @@ export class SourceRegistry {
     }
 
     const candidateFingerprint = observationFingerprint(candidate);
-    const baseline = this.all();
     const seenIds = new Set<string>([candidate.id]);
     const seenFingerprints = new Set<string>([candidateFingerprint]);
+    const seenPairs = new Set<string>();
     const supportPointers: EvidencePointer[] = [];
     const rejectionPointers: EvidencePointer[] = [];
 
@@ -142,7 +146,6 @@ export class SourceRegistry {
         });
         continue;
       }
-      seenIds.add(item.id);
       let fingerprint: string;
       try {
         fingerprint = observationFingerprint(item);
@@ -173,7 +176,6 @@ export class SourceRegistry {
         });
         continue;
       }
-      seenFingerprints.add(fingerprint);
       try {
         validateObservation(item, this.policy, now);
       } catch (error) {
@@ -185,6 +187,19 @@ export class SourceRegistry {
         });
         continue;
       }
+      const pair = `${item.poolAddress}\u0000${item.source}`;
+      if (seenPairs.has(pair)) {
+        rejectionPointers.push({
+          observationId: item.id,
+          poolAddress: item.poolAddress,
+          accepted: false,
+          reason: "Duplicate source and pool corroboration ignored",
+        });
+        continue;
+      }
+      seenIds.add(item.id);
+      seenFingerprints.add(fingerprint);
+      seenPairs.add(pair);
       if (
         item.poolAddress === candidate.poolAddress &&
         item.source === candidate.source

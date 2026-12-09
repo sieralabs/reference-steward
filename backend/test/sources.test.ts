@@ -191,3 +191,32 @@ test("corroboration evidence is deterministic", () => {
   );
   assert.equal(registry.recent(fixtures.wsolUsdcOrca).length, 1);
 });
+
+test("invalid baseline entries do not reserve ids before a valid replay", () => {
+  const thresholdTwo = policy({ corroborationThreshold: 2 });
+  const registry = new SourceRegistry(thresholdTwo);
+  const valid = raydium({ id: "reused-id" });
+  registry.add(orca());
+  registry.add({ ...valid, trades: [] });
+  registry.add(valid);
+  const result = registry.corroborate(orca(), now);
+  assert.equal(result.votes, 2);
+  assert.equal(result.supportPointers.length, 1);
+});
+
+test("only one valid observation per pool/source pair can support a candidate", () => {
+  const thresholdThree = policy({ corroborationThreshold: 3 });
+  const registry = new SourceRegistry(thresholdThree);
+  const first = raydium();
+  const second = raydium({
+    id: "raydium-second",
+    trades: [{ ...first.trades[0], id: "raydium-second-trade" }],
+    candles: [{ ...first.candles[0], volume: 200 }],
+  });
+  registry.add(orca());
+  registry.add(first);
+  registry.add(second);
+  const result = registry.corroborate(orca(), now);
+  assert.equal(result.votes, 2);
+  assert.equal(result.supportPointers.length, 1);
+});

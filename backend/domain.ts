@@ -244,13 +244,13 @@ export function validatePolicy(policy: Policy): void {
  * trade and a non-empty list of completed candles. Empty lists are rejected
  * explicitly; callers must never filter missing evidence away and then accept
  * the remaining empty observation. Pass the evaluation clock when checking
- * freshness and future timestamps; without it the structural validator treats
- * the clock as unbounded so fixtures remain clock-independent.
+ * freshness and future timestamps; without it those checks are skipped so
+ * fixtures remain clock-independent.
  */
 export function validateObservation(
   observation: Observation,
   policy?: Policy,
-  now: number = Number.POSITIVE_INFINITY,
+  now?: number,
 ): void {
   if (observation === null || typeof observation !== "object")
     throw new ObservationValidationError("Observation must be an object");
@@ -295,11 +295,15 @@ export function validateObservation(
     throw new ObservationValidationError(
       "Observation fetchedAt must be a valid ISO timestamp",
     );
-  if (fetchedAt > now)
+  if (now !== undefined && fetchedAt > now)
     throw new ObservationValidationError(
       "Observation fetchedAt is in the future",
     );
-  if (policy && now - fetchedAt > policy.maxObservationAgeMs)
+  if (
+    policy &&
+    now !== undefined &&
+    now - fetchedAt > policy.maxObservationAgeMs
+  )
     throw new ObservationValidationError("Observation is stale");
 
   if (!Array.isArray(observation.trades) || observation.trades.length === 0)
@@ -341,7 +345,7 @@ export function validateObservation(
       throw new ObservationValidationError(
         `Trade ${trade.id} has an invalid timestamp`,
       );
-    if (tradeAt > now)
+    if (now !== undefined && tradeAt > now)
       throw new ObservationValidationError(
         `Trade ${trade.id} is in the future`,
       );
@@ -349,17 +353,21 @@ export function validateObservation(
       throw new ObservationValidationError(
         `Trade ${trade.id} is after the observation fetch time`,
       );
-    if (policy && now - tradeAt <= policy.maxObservationAgeMs)
+    if (
+      policy &&
+      now !== undefined &&
+      now - tradeAt <= policy.maxObservationAgeMs
+    )
       hasRecentTrade = true;
   }
-  if (policy && !hasRecentTrade)
+  if (policy && now !== undefined && !hasRecentTrade)
     throw new ObservationValidationError("Observation has no recent trades");
 
   if (!Array.isArray(observation.candles) || observation.candles.length === 0)
     throw new ObservationValidationError(
       "Observation requires at least one completed candle",
     );
-  const candleTimestamps = new Set<string>();
+  const candleTimestamps = new Set<number>();
   for (const candle of observation.candles) {
     if (candle === null || typeof candle !== "object")
       throw new ObservationValidationError("Candle must be an object");
@@ -370,17 +378,17 @@ export function validateObservation(
       throw new ObservationValidationError(
         "Candle timestamp must be a valid ISO timestamp",
       );
-    if (candleAt > now)
+    if (now !== undefined && candleAt > now)
       throw new ObservationValidationError("Candle timestamp is in the future");
     if (candleAt > fetchedAt)
       throw new ObservationValidationError(
         "Candle timestamp is after the observation fetch time",
       );
-    if (candleTimestamps.has(candle.timestamp))
+    if (candleTimestamps.has(candleAt))
       throw new ObservationValidationError(
         `Duplicate candle timestamp ${candle.timestamp}`,
       );
-    candleTimestamps.add(candle.timestamp);
+    candleTimestamps.add(candleAt);
     if (candle.complete !== true)
       throw new ObservationValidationError(
         "Incomplete candles cannot support a live decision",
@@ -534,7 +542,19 @@ export function uniqueObservations(
 ): Observation[] {
   const seen = new Set<string>();
   const unique: Observation[] = [];
-  for (const observation of sortObservations(observations)) {
+  const stable = [...observations].sort(
+    (a, b) =>
+      compareText(safeFingerprint(a), safeFingerprint(b)) ||
+      compareText(
+        typeof a?.poolAddress === "string" ? a.poolAddress : "",
+        typeof b?.poolAddress === "string" ? b.poolAddress : "",
+      ) ||
+      compareText(
+        typeof a?.source === "string" ? a.source : "",
+        typeof b?.source === "string" ? b.source : "",
+      ),
+  );
+  for (const observation of stable) {
     const key = safeFingerprint(observation);
     if (key.length > 0 && seen.has(key)) continue;
     if (key.length > 0) seen.add(key);
