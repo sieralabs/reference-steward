@@ -2,9 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.E2E_PORT ?? 3112);
 const baseURL = process.env.E2E_BASE_URL ?? `http://127.0.0.1:${port}`;
-const databasePath = (
-  process.env.E2E_DATABASE_PATH ?? "/tmp/reference-steward-e2e.sqlite"
-).replace(/^file:/, "");
+const defaultDatabasePath = "/tmp/reference-steward-e2e.sqlite";
+const configuredDatabasePath = process.env.E2E_DATABASE_PATH;
+const databasePath = configuredDatabasePath
+  ? configuredDatabasePath.replace(/^file:/, "") || defaultDatabasePath
+  : defaultDatabasePath;
 const adminToken = process.env.STEWARD_ADMIN_TOKEN ?? "e2e-admin";
 const shellQuote = (value: string) => `'${value.replace(/'/g, "'\\''")}'`;
 

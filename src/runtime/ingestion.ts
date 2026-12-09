@@ -590,6 +590,19 @@ export class ProviderIngestion {
     const publishedAt = this.now();
     publicationAt = publishedAt.toISOString();
     for (const item of buffered) {
+      // Re-read immediately before enqueue so a policy update that races the
+      // publication step cannot produce an outbox event for stale policy data.
+      const currentPolicy = this.store.getPolicy(item.policy.id);
+      if (
+        !currentPolicy ||
+        JSON.stringify(currentPolicy) !== JSON.stringify(item.policy)
+      ) {
+        this.recordError(
+          `policy ${item.policy.id}`,
+          "policy changed before enqueue",
+        );
+        continue;
+      }
       const evidenceFresh =
         item.metadataCaptureTimes.length > 0 &&
         item.metadataCaptureTimes.every((capturedAt) =>

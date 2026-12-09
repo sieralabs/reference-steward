@@ -17,7 +17,7 @@ const publicKey = keys.publicKey
   .toString("base64");
 const NOW = "2026-12-10T00:00:00.000Z";
 
-function policy(): Policy {
+function policy(overrides: Partial<Policy> = {}): Policy {
   const draft = normalizePolicyInput({
     id: "wsol-usdc",
     network: "solana",
@@ -31,6 +31,7 @@ function policy(): Policy {
     signerPublicKey: publicKey,
     version: 1,
     signature: "pending",
+    ...overrides,
   });
   draft.signature = signPolicyPayload(draft, keys.privateKey);
   return draft;
@@ -194,5 +195,50 @@ describe("backend policy engine through the API", () => {
     assert.equal(body.results[0].decision.action, "publish");
     assert.equal(body.results[0].revision.status, "live");
     assert.equal(body.results[0].revision.activePoolAddress, "pool-primary");
+  });
+
+  it("selects accepted support from another pool but excludes rejected evidence", async () => {
+    const registration = await fetch(`${baseUrl}/policies`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(
+        policy({
+          approvedPoolAddresses: ["pool-primary", "pool-support"],
+          corroborationThreshold: 2,
+        }),
+      ),
+    });
+    assert.equal(registration.status, 201);
+
+    const response = await fetch(`${baseUrl}/admin/cycle`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer admin-token",
+      },
+      body: JSON.stringify({
+        policyId: "wsol-usdc",
+        observations: [
+          observation("obs-primary", { poolAddress: "pool-primary" }),
+          observation("obs-support", { poolAddress: "pool-support" }),
+          observation("obs-rejected", {
+            poolAddress: "pool-support",
+            fetchedAt: "2026-12-01T00:00:00.000Z",
+          }),
+        ],
+      }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.results[0].decision.action, "restore");
+    assert.equal(body.results[0].revision.activePoolAddress, "pool-primary");
+    assert.deepEqual(body.results[0].decision.observationIds, [
+      "obs-primary",
+      "obs-support",
+    ]);
+    assert.equal(
+      body.results[0].decision.observationIds.includes("obs-rejected"),
+      false,
+    );
   });
 });

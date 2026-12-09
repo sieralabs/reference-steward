@@ -296,6 +296,32 @@ describe("CoinGecko ingestion", () => {
     assert.equal(provider.ohlcvCalls, 1);
   });
 
+  it("skips enqueue when the policy changes during publication", async () => {
+    const { store, ingestion } = setup();
+    const getPolicy = store.getPolicy.bind(store);
+    let reads = 0;
+    store.getPolicy = (policyId) => {
+      const current = getPolicy(policyId);
+      reads += 1;
+      if (reads === 2) {
+        store.putPolicy(policy({ version: 2, signature: "updated-signature" }));
+        return getPolicy(policyId);
+      }
+      return current;
+    };
+
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    assert.equal(reads, 2);
+    assert.equal(store.counts().revisions, 0);
+    assert.equal(store.outboxStats().pending, 0);
+    assert.match(
+      ingestion.status().lastError ?? "",
+      /policy changed before enqueue/,
+    );
+  });
+
   it("fails closed when the provider returns a wrong-mint pool", async () => {
     const { store, provider, ingestion } = setup();
     provider.metadata = metadataPayload(

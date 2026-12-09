@@ -43,7 +43,9 @@ export function createBackendPolicyEngine(): PolicyEngine {
         : evaluated.decision.evidence
             .filter(
               (pointer) =>
-                pointer.accepted && pointer.poolAddress === activePoolAddress,
+                pointer.accepted &&
+                (pointer.observationId === selectedObservationId ||
+                  isAcceptedSupportPointer(pointer.reason)),
             )
             .map((pointer) => pointer.observationId)
             .filter(
@@ -69,6 +71,17 @@ export function createBackendPolicyEngine(): PolicyEngine {
       state: fromBackendState(evaluated.state),
     };
   };
+}
+
+/**
+ * Backend evidence is flattened across every candidate. Candidate pointers
+ * describe the candidate's threshold result, while support pointers describe
+ * the independent observations that corroborate it. Keep only the selected
+ * candidate plus accepted support pointers; rejected evidence and accepted
+ * pointers for other candidates must not become selected observations.
+ */
+function isAcceptedSupportPointer(reason: string): boolean {
+  return reason.startsWith("Independent recent observation");
 }
 
 function toBackendPolicy(policy: Policy): BackendPolicy {
