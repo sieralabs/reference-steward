@@ -180,6 +180,7 @@ export function PolicyEditor({
   }, [draft, mode, onPersisted, onSaved, signature]);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
       mountedRef.current = false;
     };

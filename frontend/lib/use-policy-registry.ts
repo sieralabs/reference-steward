@@ -44,13 +44,18 @@ export function usePolicyRegistry() {
   const [state, setState] = useState<RegistryState>(initialState);
   const mounted = useRef(true);
   const registryGeneration = useRef(0);
-  const policiesRef = useRef<Policy[]>([]);
   const policyGenerations = useRef(new Map<string, number>());
   const historyGenerations = useRef(new Map<string, number>());
 
   const nextPolicyGeneration = useCallback((policyId: string): number => {
     const generation = (policyGenerations.current.get(policyId) ?? 0) + 1;
     policyGenerations.current.set(policyId, generation);
+    return generation;
+  }, []);
+
+  const nextHistoryGeneration = useCallback((policyId: string): number => {
+    const generation = (historyGenerations.current.get(policyId) ?? 0) + 1;
+    historyGenerations.current.set(policyId, generation);
     return generation;
   }, []);
 
@@ -88,6 +93,7 @@ export function usePolicyRegistry() {
       policyGeneration: number,
       currentRegistryGeneration: number,
     ) => {
+      const historyGeneration = nextHistoryGeneration(policyId);
       updateEntry(policyId, {
         feedLoading: true,
         feedError: null,
@@ -140,7 +146,8 @@ export function usePolicyRegistry() {
       if (
         !mounted.current ||
         policyGenerations.current.get(policyId) !== policyGeneration ||
-        currentRegistryGeneration !== registryGeneration.current
+        currentRegistryGeneration !== registryGeneration.current ||
+        historyGenerations.current.get(policyId) !== historyGeneration
       )
         return;
 
@@ -166,16 +173,21 @@ export function usePolicyRegistry() {
         });
       }
     },
-    [historyIsCurrent, updateEntry],
+    [historyIsCurrent, nextHistoryGeneration, updateEntry],
   );
+
+  const loadSequence = useRef(0);
+  const latestAppliedLoad = useRef(0);
 
   const load = useCallback(async () => {
     if (!mounted.current) return;
-    const generation = ++registryGeneration.current;
+    const loadId = ++loadSequence.current;
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
       const policies = await feedClient.getPolicies();
-      if (!mounted.current || generation !== registryGeneration.current) return;
+      if (!mounted.current || loadId < latestAppliedLoad.current) return;
+      latestAppliedLoad.current = loadId;
+      const generation = ++registryGeneration.current;
       const entries: Record<string, PolicyEntry> = {};
       for (const policy of policies) {
         entries[policy.id] = {
@@ -188,40 +200,24 @@ export function usePolicyRegistry() {
           historyError: null,
         };
       }
-      policiesRef.current = policies;
-      setState({ policies, entries, loading: false, error: null });
+      setState({
+        policies,
+        entries,
+        loading: loadId === loadSequence.current,
+        error: null,
+      });
       await Promise.allSettled(
         policies.map((policy) =>
           hydrateEntry(policy.id, nextPolicyGeneration(policy.id), generation),
         ),
       );
     } catch (error) {
-      if (!mounted.current || generation !== registryGeneration.current) return;
-      const apiError = toApiError(error, "Unable to load policies.");
-      const retainedPolicies = policiesRef.current;
+      if (!mounted.current || loadId !== loadSequence.current) return;
       setState((current) => ({
         ...current,
         loading: false,
-        error: apiError,
-        entries: Object.fromEntries(
-          Object.entries(current.entries).map(([policyId, entry]) => [
-            policyId,
-            {
-              ...entry,
-              // The registry request failed, but these policies are still the
-              // last known registry. Re-hydrate them instead of turning an
-              // interrupted request into a permanent unavailable state.
-              feedLoading: true,
-              historyLoading: true,
-            },
-          ]),
-        ),
+        error: toApiError(error, "Unable to load policies."),
       }));
-      await Promise.allSettled(
-        retainedPolicies.map((policy) =>
-          hydrateEntry(policy.id, nextPolicyGeneration(policy.id), generation),
-        ),
-      );
     }
   }, [hydrateEntry, nextPolicyGeneration]);
 
@@ -246,8 +242,7 @@ export function usePolicyRegistry() {
 
   const refreshHistory = useCallback(
     async (policyId: string) => {
-      const generation = (historyGenerations.current.get(policyId) ?? 0) + 1;
-      historyGenerations.current.set(policyId, generation);
+      const generation = nextHistoryGeneration(policyId);
       updateEntry(policyId, { historyLoading: true, historyError: null });
       try {
         const history = await feedClient.getHistory(policyId);
@@ -283,7 +278,7 @@ export function usePolicyRegistry() {
         });
       }
     },
-    [historyIsCurrent, updateEntry],
+    [historyIsCurrent, nextHistoryGeneration, updateEntry],
   );
 
   const applyRevision = useCallback(
