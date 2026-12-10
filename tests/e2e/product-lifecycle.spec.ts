@@ -158,7 +158,7 @@ test("product API persists a real signed-policy lifecycle through SQLite and SSE
 
   await page.goto("/");
   await expect(
-    page.getByTestId("policy-row").filter({ hasText: "E2E API policy" }),
+    page.locator(`[data-testid="policy-row"][data-policy-id="${policyId}"]`),
   ).toBeVisible();
 
   const sseEvent = page.evaluate(
@@ -306,8 +306,7 @@ test("wallet card, console embed, and iframe share the same monotonic revision",
 
   await page.goto("/");
   await page
-    .getByTestId("policy-row")
-    .filter({ hasText: "E2E UI policy" })
+    .locator(`[data-testid="policy-row"][data-policy-id="${policyId}"]`)
     .click();
   await waitForRevision(page, 1);
   await expect(page.getByTestId("wallet-revision")).toHaveText("Revision 1");

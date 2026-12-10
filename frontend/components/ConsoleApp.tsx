@@ -67,6 +67,7 @@ function PolicyRow({
       type="button"
       className={`policy-row ${selected ? "selected" : ""}`}
       data-testid="policy-row"
+      data-policy-id={entry.policy.id}
       aria-pressed={selected}
       onClick={onSelect}
     >
