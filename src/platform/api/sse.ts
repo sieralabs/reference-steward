@@ -61,8 +61,11 @@ export class RevisionBroadcaster {
     };
     this.clients.add(client);
 
-    for (const revision of initial) this.enqueue(client, revision);
-    this.drain(client);
+    for (const revision of initial) {
+      this.enqueue(client, revision);
+      this.drain(client);
+      if (!this.clients.has(client)) break;
+    }
 
     const remove = () => this.remove(client);
     request.on("close", remove);

@@ -292,6 +292,43 @@ describe("SSE revision ordering", () => {
     broadcaster.close();
   });
 
+  it("streams a large initial snapshot without applying the queue limit", () => {
+    class SnapshotRequest extends EventEmitter {}
+
+    class SnapshotResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      readonly chunks: string[] = [];
+      writeHead(): void {}
+      flushHeaders(): void {}
+      write(chunk: string): boolean {
+        this.chunks.push(chunk);
+        return true;
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000);
+    const request = new SnapshotRequest();
+    const response = new SnapshotResponse();
+    const initial = Array.from(
+      { length: SSE_MAX_PENDING_REVISIONS + 1 },
+      (_, index) => revision(index + 1),
+    );
+
+    broadcaster.add("*", request as never, response as never, initial);
+
+    assert.equal(broadcaster.clientCount, 1);
+    assert.equal(
+      response.chunks.filter((chunk) => chunk.includes("event: revision"))
+        .length,
+      initial.length,
+    );
+    broadcaster.close();
+  });
+
   it("disconnects a slow wildcard client before its revision queue grows unbounded", () => {
     class SlowRequest extends EventEmitter {}
 
