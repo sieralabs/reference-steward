@@ -108,8 +108,29 @@ export async function startRuntime(
   const ingestionPolicyIds =
     configuredIngestionPolicyIds ??
     (seedDemo ? store.listPolicies().map((policy) => policy.id) : []);
+  const ingestionPolicySigners = new Map(
+    (env.STEWARD_INGESTION_POLICY_SIGNERS ?? "")
+      .split(",")
+      .map((entry) => {
+        const separator = entry.indexOf("=");
+        return separator > 0
+          ? [
+              entry.slice(0, separator).trim(),
+              entry.slice(separator + 1).trim(),
+            ]
+          : undefined;
+      })
+      .filter(
+        (parts): parts is [string, string] =>
+          Boolean(parts?.[0]) && Boolean(parts?.[1]),
+      ),
+  );
+  const admissionConfigured =
+    (seedDemo && configuredIngestionPolicyIds === undefined) ||
+    (ingestionPolicyIds.length > 0 &&
+      ingestionPolicyIds.every((id) => ingestionPolicySigners.has(id)));
   let ingestion: ProviderIngestion | undefined;
-  if (providerEnabled && providerKey && ingestionPolicyIds.length > 0) {
+  if (providerEnabled && providerKey && admissionConfigured) {
     const ledger = new DurableRateLedger(store, {
       cap: envInteger(env, "COINGECKO_RATE_CAP", 200_000),
     });
@@ -135,12 +156,15 @@ export async function startRuntime(
       evidenceIntervalMs: envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000),
       policiesPerCycle: envInteger(env, "EVIDENCE_POLICY_LIMIT", 3),
       admittedPolicyIds: ingestionPolicyIds,
+      ...(ingestionPolicySigners.size > 0
+        ? { admittedPolicySigners: ingestionPolicySigners }
+        : {}),
       ohlcvLimit: envInteger(env, "OHLCV_LIMIT", 100),
     });
   } else {
     logger.info(
       providerEnabled && providerKey
-        ? "provider ingestion disabled (no admitted policy IDs)"
+        ? "provider ingestion disabled (missing admitted policy IDs or signer bindings)"
         : "provider ingestion disabled (no COINGECKO_API_KEY)",
     );
   }

@@ -329,6 +329,46 @@ describe("CoinGecko ingestion", () => {
     assert.equal(store.currentRevision("unadmitted-policy"), undefined);
   });
 
+  it("requires the admitted signer to match the signed policy", async () => {
+    const { provider, ingestion } = setup(
+      {
+        admittedPolicyIds: ["wsol-usdc"],
+        admittedPolicySigners: new Map([["wsol-usdc", "operator-signer"]]),
+      },
+      policy(),
+    );
+
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    assert.equal(provider.poolsCalls, 0);
+    assert.equal(provider.tradeCalls, 0);
+    assert.equal(provider.ohlcvCalls, 0);
+  });
+
+  it("resets runtime hysteresis state when a signed policy version changes", async () => {
+    const { store, ingestion } = setup();
+    store.putPolicyState("wsol-usdc", {
+      status: "live",
+      activePoolAddress: PRIMARY,
+      consecutiveFailures: 0,
+      candidatePoolAddress: FALLBACK,
+      candidateVotes: 1,
+      policyVersion: 1,
+    });
+    store.putPolicy(policy({ version: 2 }));
+
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    assert.deepEqual(store.listOutbox()[0]?.bundle.initialRuntimeState, {
+      status: "unavailable",
+      consecutiveFailures: 0,
+      candidateVotes: 0,
+      policyVersion: 2,
+    });
+  });
+
   it("timestamps each metadata batch when its response arrives", async () => {
     let current = Date.parse(NOW);
     const addresses = Array.from(

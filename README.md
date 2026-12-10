@@ -15,7 +15,7 @@ pnpm build
 pnpm start
 ```
 
-`pnpm start` runs `src/runtime/server.ts` in production mode. It opens SQLite before the HTTP server, mounts the REST/SSE API and the Next.js console on one port (default `3012`), drains the transactional outbox on a timer, and starts CoinGecko ingestion only when `COINGECKO_API_KEY` is set, provider networking is enabled, and `STEWARD_INGESTION_POLICY_IDS` contains at least one comma-separated policy ID. Leave the key empty or the admission list unset to run the product without provider traffic. Set `SEED_DEMO=1` to create the three manifest policies and their fail-closed bootstrap revisions; seeded data never contains a fabricated live price.
+`pnpm start` runs `src/runtime/server.ts` in production mode. It opens SQLite before the HTTP server, mounts the REST/SSE API and the Next.js console on one port (default `3012`), drains the transactional outbox on a timer, and starts CoinGecko ingestion only when `COINGECKO_API_KEY` is set, provider networking is enabled, and the admitted policy IDs and matching `policyId=signerPublicKey` bindings are configured. Leave the key or admission bindings unset to run the product without provider traffic. Set `SEED_DEMO=1` to create the three manifest policies and their fail-closed bootstrap revisions; seeded data never contains a fabricated live price.
 
 For local development, `pnpm dev` runs the same runtime in development mode. `pnpm fixture:server` starts a deterministic API-shaped fixture server on `127.0.0.1:4312` for isolated endpoint checks. It is not the product runtime.
 
@@ -32,7 +32,7 @@ The identity manifest was captured from public GeckoTerminal pool metadata on 20
 
 The runtime reserves every CoinGecko HTTP attempt in a durable SQLite ledger before the transport call. The local budget defaults to 200,000 calls per rolling 30 days and survives process restarts, including retries. Bulk pool metadata is refreshed every 60 seconds; evidence cycles run every 120 seconds for up to three policies. The cycle fetches provider trades and completed OHLCV candles, normalizes exact mint identity, and evaluates the deterministic policy. Missing, stale, wrong-mint, incomplete, or uncorroborated evidence produces an explicit `hold`/`unavailable` revision rather than stale live data.
 
-Configuration is documented in `.env.example`. The important switches are `COINGECKO_API_KEY`, `PROVIDER_NETWORK_DISABLED`, `STEWARD_INGESTION_POLICY_IDS`, `COINGECKO_RATE_CAP`, `POOL_METADATA_INTERVAL_MS`, `EVIDENCE_INTERVAL_MS`, `EVIDENCE_POLICY_LIMIT`, and `OHLCV_LIMIT`. A valid policy signature permits registration, but only the operator-configured admission list can consume production provider capacity.
+Configuration is documented in `.env.example`. The important switches are `COINGECKO_API_KEY`, `PROVIDER_NETWORK_DISABLED`, `STEWARD_INGESTION_POLICY_IDS`, `STEWARD_INGESTION_POLICY_SIGNERS`, `COINGECKO_RATE_CAP`, `POOL_METADATA_INTERVAL_MS`, `EVIDENCE_INTERVAL_MS`, `EVIDENCE_POLICY_LIMIT`, and `OHLCV_LIMIT`. A valid policy signature permits registration, but only the operator-configured ID and signer bindings can consume production provider capacity.
 
 ## API and CLI
 

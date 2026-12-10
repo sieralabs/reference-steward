@@ -474,6 +474,10 @@ export function createApiServer(
       (parts[2] === "events" || parts[2] === "stream")
     ) {
       requireMethod(request, response, method, ["GET"]);
+      if (policyId === "*") {
+        sendError(request, response, 404, "feed not found");
+        return;
+      }
       if (
         !broadcaster.add(policyId, request, response, () => {
           const current = store.currentRevision(policyId);

@@ -486,6 +486,18 @@ async function runLiveCycle(
       "COINGECKO_API_KEY is required for a live check; use STEWARD_FIXTURE_MODE=1 for the no-key fixture cycle",
     );
   }
+  const admittedPolicyIds = parseCsv(env.STEWARD_INGESTION_POLICY_IDS);
+  const admittedPolicySigners = parseBindings(
+    env.STEWARD_INGESTION_POLICY_SIGNERS,
+  );
+  if (
+    !admittedPolicyIds.length ||
+    admittedPolicyIds.some((id) => !admittedPolicySigners.has(id))
+  ) {
+    throw new Error(
+      "STEWARD_INGESTION_POLICY_IDS and matching STEWARD_INGESTION_POLICY_SIGNERS bindings are required for a live check",
+    );
+  }
   const outbox = new OutboxService(store);
   const ledger = new DurableRateLedger(store, {
     cap: Number(env.COINGECKO_RATE_CAP ?? 200_000),
@@ -505,6 +517,8 @@ async function runLiveCycle(
     client,
     ledger,
     policiesPerCycle: Math.max(1, store.listPolicies().length),
+    admittedPolicyIds,
+    admittedPolicySigners,
     metadataIntervalMs: 0,
     evidenceIntervalMs: 0,
     logger: { info: () => undefined, error: () => undefined },
@@ -517,7 +531,13 @@ async function runLiveCycle(
       `Live provider cycle reported errors: ${providerStatus.lastError}`,
     );
   }
-  const policies = store.listPolicies();
+  const policies = store
+    .listPolicies()
+    .filter(
+      (policy) =>
+        admittedPolicyIds.includes(policy.id) &&
+        admittedPolicySigners.get(policy.id) === policy.signerPublicKey,
+    );
   const outcomes = policies.map((policy) => {
     const revision = store.currentRevision(policy.id) ?? null;
     const decision = revision
@@ -559,6 +579,32 @@ async function runLiveCycle(
       receiptIds: outcomes.map((outcome) => outcome.receiptId),
     },
   };
+}
+
+function parseCsv(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function parseBindings(value: string | undefined): Map<string, string> {
+  return new Map(
+    parseCsv(value)
+      .map((entry) => {
+        const separator = entry.indexOf("=");
+        return separator > 0
+          ? [
+              entry.slice(0, separator).trim(),
+              entry.slice(separator + 1).trim(),
+            ]
+          : undefined;
+      })
+      .filter(
+        (parts): parts is [string, string] =>
+          Boolean(parts?.[0]) && Boolean(parts?.[1]),
+      ),
+  );
 }
 
 export function captureStoreFixtures(

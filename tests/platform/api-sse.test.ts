@@ -228,6 +228,12 @@ describe("SSE feed broadcast", () => {
     await server.shutdown();
     assert.equal(store.isClosed, false);
   });
+
+  it("does not treat the wildcard selector as a policy feed ID", async () => {
+    const response = await fetch(`${baseUrl}/feed/*/events`);
+    assert.equal(response.status, 404);
+    assert.equal(server.listenerCount("error"), 0);
+  });
 });
 
 function revision(revisionNumber: number): FeedRevision {
@@ -289,6 +295,42 @@ describe("SSE revision ordering", () => {
     broadcaster.broadcast(revision(1));
     broadcaster.broadcast(revision(2));
     assert.equal(response.chunks.join("").match(/event: revision/g)?.length, 1);
+    broadcaster.close();
+  });
+
+  it("does not retain a client when the initial snapshot fails", () => {
+    class FailingRequest extends EventEmitter {}
+    class FailingResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      writeHeadStatus?: number;
+      writeHead(status: number): void {
+        this.writeHeadStatus = status;
+      }
+      write(): boolean {
+        return true;
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000, 1);
+    const response = new FailingResponse();
+    assert.throws(
+      () =>
+        broadcaster.add(
+          "*",
+          new FailingRequest() as never,
+          response as never,
+          () => {
+            throw new Error("snapshot unavailable");
+          },
+        ),
+      /snapshot unavailable/,
+    );
+    assert.equal(broadcaster.clientCount, 0);
+    assert.equal(response.writeHeadStatus, undefined);
     broadcaster.close();
   });
 

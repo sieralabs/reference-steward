@@ -67,6 +67,8 @@ export interface ProviderIngestionOptions {
   policiesPerCycle?: number;
   /** Policy IDs admitted by the service operator to consume provider capacity. */
   admittedPolicyIds?: readonly string[];
+  /** Expected signer for each admitted policy ID. */
+  admittedPolicySigners?: ReadonlyMap<string, string>;
   ohlcvTimeframe?: "day" | "hour" | "minute";
   ohlcvAggregate?: number;
   ohlcvLimit?: number;
@@ -127,7 +129,17 @@ export function enqueueReplayablePolicyCycle(
   metadataDeadlineAt?: string,
 ): ReplayableCycle {
   return dependencies.store.transaction(() => {
-    const initialRuntimeState = dependencies.store.getPolicyState(policy.id);
+    const storedRuntimeState = dependencies.store.getPolicyState(policy.id);
+    const initialRuntimeState =
+      storedRuntimeState.policyVersion === undefined ||
+      storedRuntimeState.policyVersion === policy.version
+        ? storedRuntimeState
+        : {
+            status: "unavailable" as const,
+            consecutiveFailures: 0,
+            candidateVotes: 0,
+            policyVersion: policy.version,
+          };
     const result = validateEngineResult(
       dependencies.engine(policy, initialRuntimeState, observations, timestamp),
     );
@@ -150,7 +162,10 @@ export function enqueueReplayablePolicyCycle(
       ...(metadataDeadlineAt ? { metadataDeadlineAt } : {}),
       initialRuntimeState,
     } as EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
-    dependencies.store.putPolicyState(policy.id, result.state);
+    dependencies.store.putPolicyState(policy.id, {
+      ...result.state,
+      policyVersion: policy.version,
+    });
     dependencies.outbox.enqueue(decision, bundle);
     return { decision, bundle, result };
   });
@@ -362,6 +377,7 @@ export class ProviderIngestion {
   private readonly evidenceScheduler: StewardScheduler;
   private readonly policiesPerCycle: number;
   private readonly admittedPolicyIds?: ReadonlySet<string>;
+  private readonly admittedPolicySigners?: ReadonlyMap<string, string>;
   private readonly metadataMaxAgeMs: number;
   private readonly ohlcvTimeframe: "day" | "hour" | "minute";
   private readonly ohlcvAggregate: number;
@@ -391,6 +407,7 @@ export class ProviderIngestion {
     this.admittedPolicyIds = options.admittedPolicyIds
       ? new Set(options.admittedPolicyIds)
       : undefined;
+    this.admittedPolicySigners = options.admittedPolicySigners;
     this.metadataMaxAgeMs = Math.max(
       1,
       options.metadataMaxAgeMs ?? DEFAULT_METADATA_MAX_AGE_MS,
@@ -673,8 +690,12 @@ export class ProviderIngestion {
 
   private admittedPolicies(): Policy[] {
     const policies = this.store.listPolicies();
-    if (!this.admittedPolicyIds) return policies;
-    return policies.filter((policy) => this.admittedPolicyIds?.has(policy.id));
+    return policies.filter((policy) => {
+      if (this.admittedPolicyIds && !this.admittedPolicyIds.has(policy.id))
+        return false;
+      const expectedSigner = this.admittedPolicySigners?.get(policy.id);
+      return !expectedSigner || expectedSigner === policy.signerPublicKey;
+    });
   }
 
   private selectPools(

@@ -76,6 +76,8 @@ export interface FeedRevision {
 
 /** Durable operational state of one policy's feed, used by the policy engine. */
 export interface PolicyRuntimeState {
+  /** Signed policy version that produced this state. */
+  policyVersion?: number;
   status: FeedStatus;
   activePoolAddress?: string;
   consecutiveFailures: number;

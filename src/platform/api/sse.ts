@@ -61,6 +61,7 @@ export class RevisionBroadcaster {
         : policyClients >= this.maxPolicyClients)
     )
       return false;
+    const snapshot = typeof initial === "function" ? initial() : initial;
     response.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",
@@ -80,7 +81,6 @@ export class RevisionBroadcaster {
     };
     this.clients.add(client);
 
-    const snapshot = typeof initial === "function" ? initial() : initial;
     for (const revision of snapshot) {
       this.enqueue(client, revision);
       this.drain(client);
