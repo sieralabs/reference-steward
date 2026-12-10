@@ -357,6 +357,7 @@ export function ConsoleApp() {
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
   const [sseNonce, setSseNonce] = useState(0);
   const stableFocusRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusAfterSave = useRef(false);
 
   const {
     policies,
@@ -404,6 +405,12 @@ export function ConsoleApp() {
     });
     return unsubscribe;
   }, [sseNonce, applyRevision]);
+
+  useEffect(() => {
+    if (!restoreFocusAfterSave.current || loading) return;
+    restoreFocusAfterSave.current = false;
+    stableFocusRef.current?.focus();
+  }, [loading]);
 
   const retrySelected = useCallback(() => {
     if (!selectedId) return;
@@ -809,7 +816,7 @@ export function ConsoleApp() {
           onSaved={() => {
             setEditor(null);
             setTab("overview");
-            window.requestAnimationFrame(() => stableFocusRef.current?.focus());
+            restoreFocusAfterSave.current = true;
           }}
         />
       ) : null}
