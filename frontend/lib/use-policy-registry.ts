@@ -183,12 +183,10 @@ export function usePolicyRegistry() {
 
   const loadSequence = useRef(0);
   const latestAppliedLoad = useRef(0);
-  const activeLoads = useRef(new Set<number>());
 
   const load = useCallback(async () => {
     if (!mounted.current) return;
     const loadId = ++loadSequence.current;
-    activeLoads.current.add(loadId);
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
       const policies = await feedClient.getPolicies();
@@ -210,13 +208,9 @@ export function usePolicyRegistry() {
       setState({
         policies,
         entries,
-        loading: [...activeLoads.current].some((activeId) => activeId > loadId),
+        loading: false,
         error: null,
       });
-      activeLoads.current.delete(loadId);
-      if (mounted.current && activeLoads.current.size === 0) {
-        setState((current) => ({ ...current, loading: false }));
-      }
       await Promise.allSettled(
         policies.map((policy) =>
           hydrateEntry(policy.id, nextPolicyGeneration(policy.id), generation),
@@ -229,11 +223,6 @@ export function usePolicyRegistry() {
         loading: false,
         error: toApiError(error, "Unable to load policies."),
       }));
-    } finally {
-      activeLoads.current.delete(loadId);
-      if (mounted.current && activeLoads.current.size === 0) {
-        setState((current) => ({ ...current, loading: false }));
-      }
     }
   }, [hydrateEntry, nextPolicyGeneration]);
 
