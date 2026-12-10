@@ -9,7 +9,10 @@ import { createApiServer, type ApiServer } from "../../src/platform/api/server";
 import { normalizePolicyInput } from "../../src/platform/api/serialization";
 import { signPolicyPayload } from "../../src/platform/api/signature";
 import { PlatformStore } from "../../src/platform/db/store";
-import { RevisionBroadcaster } from "../../src/platform/api/sse";
+import {
+  RevisionBroadcaster,
+  SSE_MAX_PENDING_REVISIONS,
+} from "../../src/platform/api/sse";
 import {
   FeedRevision,
   Observation,
@@ -286,6 +289,46 @@ describe("SSE revision ordering", () => {
     broadcaster.broadcast(revision(1));
     broadcaster.broadcast(revision(2));
     assert.equal(response.chunks.join("").match(/event: revision/g)?.length, 1);
+    broadcaster.close();
+  });
+
+  it("disconnects a slow wildcard client before its revision queue grows unbounded", () => {
+    class SlowRequest extends EventEmitter {}
+
+    class SlowResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      readonly chunks: string[] = [];
+      writeHead(): void {}
+      flushHeaders(): void {}
+      write(chunk: string): boolean {
+        this.chunks.push(chunk);
+        return !chunk.includes("event: revision");
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000);
+    const request = new SlowRequest();
+    const response = new SlowResponse();
+    broadcaster.add("*", request as never, response as never);
+    for (
+      let revisionNumber = 1;
+      revisionNumber <= SSE_MAX_PENDING_REVISIONS + 2;
+      revisionNumber++
+    ) {
+      broadcaster.broadcast(revision(revisionNumber));
+    }
+
+    assert.equal(broadcaster.clientCount, 0);
+    assert.equal(response.writableEnded, true);
+    assert.equal(
+      response.chunks.filter((chunk) => chunk.includes("event: revision"))
+        .length,
+      1,
+    );
     broadcaster.close();
   });
 });

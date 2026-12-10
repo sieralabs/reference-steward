@@ -4,6 +4,8 @@ import { serializeRevision } from "./serialization";
 
 export type SseFilter = string | "*";
 
+export const SSE_MAX_PENDING_REVISIONS = 256;
+
 interface SseClient {
   filter: SseFilter;
   request: IncomingMessage;
@@ -11,6 +13,8 @@ interface SseClient {
   cursor: Map<string, number>;
   queue: FeedRevision[];
   draining: boolean;
+  blocked: boolean;
+  drainListenerAttached: boolean;
 }
 
 /**
@@ -52,6 +56,8 @@ export class RevisionBroadcaster {
       cursor: new Map(),
       queue: [],
       draining: false,
+      blocked: false,
+      drainListenerAttached: false,
     };
     this.clients.add(client);
 
@@ -78,27 +84,31 @@ export class RevisionBroadcaster {
   private enqueue(client: SseClient, revision: FeedRevision): void {
     const cursor = client.cursor.get(revision.policyId) ?? 0;
     if (revision.revision <= cursor) return;
+    if (client.queue.length >= SSE_MAX_PENDING_REVISIONS) {
+      this.remove(client);
+      return;
+    }
     client.cursor.set(revision.policyId, revision.revision);
     client.queue.push(revision);
   }
 
   private drain(client: SseClient): void {
-    if (client.draining) return;
+    if (client.draining || client.blocked) return;
     client.draining = true;
     try {
       while (client.queue.length) {
         const revision = client.queue.shift();
-        if (revision) this.writeRevision(client, revision);
+        if (revision && !this.writeRevision(client, revision)) return;
       }
     } finally {
       client.draining = false;
     }
   }
 
-  private writeRevision(client: SseClient, revision: FeedRevision): void {
+  private writeRevision(client: SseClient, revision: FeedRevision): boolean {
     if (client.response.writableEnded || client.response.destroyed) {
       this.remove(client);
-      return;
+      return false;
     }
     const data = JSON.stringify(serializeRevision(revision));
     const eventId = `${revision.policyId}:${revision.revision}`.replace(
@@ -112,10 +122,23 @@ export class RevisionBroadcaster {
       `event: revision\ndata: ${data}\n\n` +
       `data: ${data}\n\n`;
     try {
-      client.response.write(frame);
+      if (!client.response.write(frame)) this.waitForDrain(client);
+      return !client.blocked;
     } catch {
       this.remove(client);
+      return false;
     }
+  }
+
+  private waitForDrain(client: SseClient): void {
+    client.blocked = true;
+    if (client.drainListenerAttached) return;
+    client.drainListenerAttached = true;
+    client.response.once("drain", () => {
+      client.drainListenerAttached = false;
+      client.blocked = false;
+      if (this.clients.has(client)) this.drain(client);
+    });
   }
 
   private heartbeat(): void {
@@ -125,7 +148,8 @@ export class RevisionBroadcaster {
         continue;
       }
       try {
-        client.response.write(": heartbeat\n\n");
+        if (!client.response.write(": heartbeat\n\n"))
+          this.waitForDrain(client);
       } catch {
         this.remove(client);
       }

@@ -5,7 +5,12 @@ import {
   OutboxValidationError,
   resolveStatus,
 } from "../../src/platform/outbox/service";
-import { Decision, Observation, Policy } from "../../src/platform/types";
+import {
+  Decision,
+  evidenceHash,
+  Observation,
+  Policy,
+} from "../../src/platform/types";
 
 function policy(): Policy {
   return {
@@ -210,6 +215,35 @@ describe("outbox drain", () => {
       result.errors[0]?.error,
     );
     assert.equal(outbox.drain("2026-12-10T00:20:00.000Z").processed, 0);
+    store.close();
+  });
+
+  it("reuses an existing receipt when retiring expired metadata", () => {
+    const store = new PlatformStore();
+    store.putPolicy(policy());
+    const outbox = new OutboxService(store);
+    const value = decision("expired-existing-receipt", "publish", "pool-a");
+    const bundle = {
+      ...bundleFor(value),
+      metadataDeadlineAt: "2026-12-10T00:10:00.000Z",
+    };
+    const createdAt = "2026-12-10T00:01:00.000Z";
+    store.putReceipt({
+      id: `receipt:${value.id}`,
+      policyId: value.policyId,
+      decisionId: value.id,
+      evidenceBundleId: bundle.id,
+      evidenceBundle: bundle,
+      evidenceHash: evidenceHash(bundle),
+      memoStatus: "pending",
+      createdAt,
+    });
+    outbox.enqueue(value, bundle);
+
+    const result = outbox.drain("2026-12-10T00:10:00.001Z");
+    assert.equal(result.errors.length, 1);
+    assert.equal(store.listReceipts()[0]?.createdAt, createdAt);
+    assert.equal(store.listReceipts().length, 1);
     store.close();
   });
 

@@ -153,14 +153,14 @@ export class OutboxService {
           ? { policyVersion: decision.policyVersion }
           : {}),
       });
-      this.store.putReceipt(this.createReceipt(decision, bundle, hash, now));
+      this.ensureReceipt(decision, bundle, hash, now);
     } else {
       // A newer revision wins publication, but the rejected decision remains
       // part of the durable evidence and lineage audit.
       const hash = evidenceHash(bundle);
       this.retainEvidence(bundle);
       this.store.putDecision(decision);
-      this.store.putReceipt(this.createReceipt(decision, bundle, hash, now));
+      this.ensureReceipt(decision, bundle, hash, now);
     }
     this.store.markOutboxRejected(
       eventId,
@@ -206,17 +206,7 @@ export class OutboxService {
           `Decision ${decision.id} was already applied with different evidence`,
         );
       }
-      const existingReceipt =
-        this.store.getReceiptByDecision(decision.id) ??
-        this.store.getReceipt(`receipt:${decision.id}`);
-      if (existingReceipt && existingReceipt.evidenceHash !== hash) {
-        throw new OutboxValidationError(
-          `Receipt for decision ${decision.id} has conflicting evidence`,
-        );
-      }
-      const receipt =
-        existingReceipt ?? this.createReceipt(decision, bundle, hash, now);
-      if (!existingReceipt) this.store.putReceipt(receipt);
+      const receipt = this.ensureReceipt(decision, bundle, hash, now);
       this.store.markOutboxApplied(eventId, now);
       return { skipped: true, revision: existingRevision, receipt };
     }
@@ -306,6 +296,34 @@ export class OutboxService {
       memoStatus: "pending",
       createdAt: now,
     };
+  }
+
+  private ensureReceipt(
+    decision: Decision,
+    bundle: EvidenceBundle,
+    hash: string,
+    now: string,
+  ): Receipt {
+    const existingReceipt =
+      this.store.getReceiptByDecision(decision.id) ??
+      this.store.getReceipt(`receipt:${decision.id}`);
+    if (existingReceipt) {
+      if (
+        existingReceipt.policyId !== decision.policyId ||
+        existingReceipt.decisionId !== decision.id ||
+        existingReceipt.evidenceBundleId !== bundle.id ||
+        existingReceipt.evidenceHash !== hash ||
+        evidenceHash(existingReceipt.evidenceBundle) !== hash
+      ) {
+        throw new OutboxValidationError(
+          `Receipt for decision ${decision.id} has conflicting evidence`,
+        );
+      }
+      return existingReceipt;
+    }
+    const receipt = this.createReceipt(decision, bundle, hash, now);
+    this.store.putReceipt(receipt);
+    return receipt;
   }
 
   private retainEvidence(bundle: EvidenceBundle): void {
