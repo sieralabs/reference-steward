@@ -329,6 +329,52 @@ describe("SSE revision ordering", () => {
     broadcaster.close();
   });
 
+  it("rejects connections after the aggregate admission budget is full", () => {
+    class AdmissionRequest extends EventEmitter {}
+
+    class AdmissionResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      writeHeadStatus?: number;
+      writeHead(status: number): void {
+        this.writeHeadStatus = status;
+      }
+      flushHeaders(): void {}
+      write(): boolean {
+        return true;
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000, 1);
+    const firstRequest = new AdmissionRequest();
+    const firstResponse = new AdmissionResponse();
+    const secondRequest = new AdmissionRequest();
+    const secondResponse = new AdmissionResponse();
+
+    assert.equal(
+      broadcaster.add(
+        "wsol-usdc",
+        firstRequest as never,
+        firstResponse as never,
+      ),
+      true,
+    );
+    assert.equal(
+      broadcaster.add(
+        "wsol-usdc",
+        secondRequest as never,
+        secondResponse as never,
+      ),
+      false,
+    );
+    assert.equal(broadcaster.clientCount, 1);
+    assert.equal(secondResponse.writeHeadStatus, undefined);
+    broadcaster.close();
+  });
+
   it("disconnects a slow wildcard client before its revision queue grows unbounded", () => {
     class SlowRequest extends EventEmitter {}
 

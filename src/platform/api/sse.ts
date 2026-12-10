@@ -5,6 +5,7 @@ import { serializeRevision } from "./serialization";
 export type SseFilter = string | "*";
 
 export const SSE_MAX_PENDING_REVISIONS = 256;
+export const SSE_MAX_CLIENTS = 256;
 
 interface SseClient {
   filter: SseFilter;
@@ -27,7 +28,10 @@ export class RevisionBroadcaster {
   private readonly clients = new Set<SseClient>();
   private readonly heartbeatTimer: ReturnType<typeof setInterval>;
 
-  constructor(private readonly heartbeatMs = 20_000) {
+  constructor(
+    private readonly heartbeatMs = 20_000,
+    private readonly maxClients = SSE_MAX_CLIENTS,
+  ) {
     this.heartbeatTimer = setInterval(() => this.heartbeat(), this.heartbeatMs);
     this.heartbeatTimer.unref?.();
   }
@@ -41,7 +45,8 @@ export class RevisionBroadcaster {
     request: IncomingMessage,
     response: ServerResponse,
     initial: readonly FeedRevision[] = [],
-  ): void {
+  ): boolean {
+    if (this.clients.size >= this.maxClients) return false;
     response.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",
@@ -73,6 +78,7 @@ export class RevisionBroadcaster {
     response.on("close", remove);
     response.on("error", remove);
     response.flushHeaders?.();
+    return true;
   }
 
   broadcast(revision: FeedRevision): void {

@@ -153,7 +153,9 @@ export function createApiServer(
         .listPolicies()
         .map((policy) => store.currentRevision(policy.id))
         .filter((revision): revision is FeedRevision => Boolean(revision));
-      broadcaster.add("*", request, response, initial);
+      if (!broadcaster.add("*", request, response, initial)) {
+        sendError(request, response, 503, "SSE connection limit reached");
+      }
       return;
     }
 
@@ -470,7 +472,11 @@ export function createApiServer(
     ) {
       requireMethod(request, response, method, ["GET"]);
       const current = store.currentRevision(policyId);
-      broadcaster.add(policyId, request, response, current ? [current] : []);
+      if (
+        !broadcaster.add(policyId, request, response, current ? [current] : [])
+      ) {
+        sendError(request, response, 503, "SSE connection limit reached");
+      }
       return;
     }
 
