@@ -26,6 +26,8 @@ export interface OutboxEvent {
   decision: Decision;
   bundle: EvidenceBundle;
   appliedAt?: string;
+  rejectedAt?: string;
+  rejectionReason?: string | null;
   attempts?: number;
   lastError?: string | null;
 }
@@ -33,6 +35,7 @@ export interface OutboxEvent {
 export interface OutboxStats {
   pending: number;
   applied: number;
+  rejected: number;
   failed: number;
 }
 
@@ -672,7 +675,7 @@ export class PlatformStore {
   pendingOutbox(): OutboxEvent[] {
     const rows = this.db
       .prepare(
-        "SELECT id, body, attempts, last_error FROM outbox WHERE applied_at IS NULL ORDER BY rowid",
+        "SELECT id, body, attempts, last_error FROM outbox WHERE applied_at IS NULL AND rejected_at IS NULL ORDER BY rowid",
       )
       .all() as Array<{
       id: string;
@@ -693,12 +696,14 @@ export class PlatformStore {
   listOutbox(): OutboxEvent[] {
     const rows = this.db
       .prepare(
-        "SELECT id, body, applied_at, attempts, last_error FROM outbox ORDER BY rowid",
+        "SELECT id, body, applied_at, rejected_at, rejection_reason, attempts, last_error FROM outbox ORDER BY rowid",
       )
       .all() as Array<{
       id: string;
       body: string;
       applied_at: string | null;
+      rejected_at: string | null;
+      rejection_reason: string | null;
       attempts: number;
       last_error: string | null;
     }>;
@@ -707,6 +712,8 @@ export class PlatformStore {
       return {
         ...clone(event),
         appliedAt: row.applied_at ?? undefined,
+        rejectedAt: row.rejected_at ?? undefined,
+        rejectionReason: row.rejection_reason,
         attempts: Number(row.attempts ?? 0),
         lastError: row.last_error,
       };
@@ -719,6 +726,19 @@ export class PlatformStore {
         "UPDATE outbox SET applied_at = ? WHERE id = ? AND applied_at IS NULL",
       )
       .run(at, id);
+  }
+
+  markOutboxRejected(
+    id: string,
+    reason: string,
+    at = new Date().toISOString(),
+  ): void {
+    const message = reason.length > 500 ? `${reason.slice(0, 500)}...` : reason;
+    this.db
+      .prepare(
+        "UPDATE outbox SET rejected_at = ?, rejection_reason = ? WHERE id = ? AND applied_at IS NULL AND rejected_at IS NULL",
+      )
+      .run(at, message, id);
   }
 
   markOutboxFailed(id: string, error: string): void {
@@ -734,19 +754,22 @@ export class PlatformStore {
     const row = this.db
       .prepare(
         `SELECT
-           SUM(CASE WHEN applied_at IS NULL THEN 1 ELSE 0 END) AS pending,
+           SUM(CASE WHEN applied_at IS NULL AND rejected_at IS NULL THEN 1 ELSE 0 END) AS pending,
            SUM(CASE WHEN applied_at IS NOT NULL THEN 1 ELSE 0 END) AS applied,
-           SUM(CASE WHEN applied_at IS NULL AND attempts > 0 THEN 1 ELSE 0 END) AS failed
+           SUM(CASE WHEN applied_at IS NULL AND rejected_at IS NULL AND attempts > 0 THEN 1 ELSE 0 END) AS failed,
+           SUM(CASE WHEN rejected_at IS NOT NULL THEN 1 ELSE 0 END) AS rejected
          FROM outbox`,
       )
       .get() as {
       pending: number | null;
       applied: number | null;
       failed: number | null;
+      rejected: number | null;
     };
     return {
       pending: Number(row.pending ?? 0),
       applied: Number(row.applied ?? 0),
+      rejected: Number(row.rejected ?? 0),
       failed: Number(row.failed ?? 0),
     };
   }

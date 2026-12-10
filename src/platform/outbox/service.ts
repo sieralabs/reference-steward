@@ -98,7 +98,18 @@ export class OutboxService {
         if (outcome.receipt) result.receipts.push(outcome.receipt);
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        this.store.markOutboxFailed(event.id, message);
+        if (isExpiredMetadataError(error)) {
+          this.store.transaction(() =>
+            this.retireExpiredEvent(
+              event.id,
+              event.decision,
+              event.bundle,
+              now,
+            ),
+          );
+        } else {
+          this.store.markOutboxFailed(event.id, message);
+        }
         result.errors.push({
           eventId: event.id,
           decisionId: event.decision?.id ?? "",
@@ -108,6 +119,41 @@ export class OutboxService {
     }
 
     return result;
+  }
+
+  private retireExpiredEvent(
+    eventId: string,
+    decision: Decision,
+    bundle: EvidenceBundle,
+    now: string,
+  ): void {
+    const current = this.store.currentRevision(decision.policyId);
+    const currentIsNewer =
+      current &&
+      current.decisionId !== decision.id &&
+      Date.parse(current.timestamp) > Date.parse(decision.timestamp);
+    if (!currentIsNewer) {
+      const hash = evidenceHash(bundle);
+      this.store.putDecision(decision);
+      this.store.appendRevision({
+        policyId: decision.policyId,
+        status: "unavailable",
+        evidenceHash: hash,
+        signature: decision.signature,
+        decisionId: decision.id,
+        timestamp: decision.timestamp || now,
+        priceUsd: null,
+        observationId: null,
+        ...(decision.policyVersion !== undefined
+          ? { policyVersion: decision.policyVersion }
+          : {}),
+      });
+    }
+    this.store.markOutboxRejected(
+      eventId,
+      `Decision ${decision.id} has expired provider metadata`,
+      now,
+    );
   }
 
   private applyEvent(
@@ -381,4 +427,11 @@ function validateMetadataDeadline(
       `Decision ${decision.id} has expired provider metadata`,
     );
   }
+}
+
+function isExpiredMetadataError(error: unknown): boolean {
+  return (
+    error instanceof OutboxValidationError &&
+    error.message.includes("expired provider metadata")
+  );
 }

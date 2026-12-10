@@ -192,7 +192,15 @@ describe("outbox drain", () => {
     const result = outbox.drain("2026-12-10T00:10:00.001Z");
     assert.equal(result.applied, 0);
     assert.match(result.errors[0]?.error ?? "", /expired provider metadata/);
-    assert.equal(store.listRevisions("p").length, 0);
+    assert.equal(store.listRevisions("p").length, 1);
+    assert.equal(store.currentRevision("p")?.status, "unavailable");
+    assert.equal(store.outboxStats().pending, 0);
+    assert.equal(store.outboxStats().rejected, 1);
+    assert.equal(
+      store.listOutbox()[0]?.rejectionReason,
+      result.errors[0]?.error,
+    );
+    assert.equal(outbox.drain("2026-12-10T00:20:00.000Z").processed, 0);
     store.close();
   });
 

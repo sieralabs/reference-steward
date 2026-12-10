@@ -130,6 +130,19 @@ describe("backend policy engine through the API", () => {
       restored.results[0].revision.activePoolAddress,
       "pool-primary",
     );
+    assert.deepEqual(restored.results[0].decision.initialRuntimeState, {
+      status: "unavailable",
+      consecutiveFailures: 0,
+      candidateVotes: 0,
+    });
+    const restoredReceipt = store.getReceiptByDecision(
+      restored.results[0].decision.id,
+    );
+    assert.deepEqual(
+      (restoredReceipt?.evidenceBundle as { initialRuntimeState?: unknown })
+        ?.initialRuntimeState,
+      restored.results[0].decision.initialRuntimeState,
+    );
 
     const wrongMint = await cycle(
       observation("obs-2", {

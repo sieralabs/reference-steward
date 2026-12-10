@@ -92,7 +92,11 @@ describe("outbox restart recovery", () => {
       );
       assert.equal(result.applied, 0);
       assert.match(result.errors[0]?.error ?? "", /expired provider metadata/);
-      assert.equal(recovered.listRevisions("p").length, 0);
+      assert.equal(recovered.listRevisions("p").length, 1);
+      assert.equal(recovered.currentRevision("p")?.status, "unavailable");
+      assert.equal(recovered.outboxStats().pending, 0);
+      assert.equal(recovered.outboxStats().rejected, 1);
+      assert.equal(new OutboxService(recovered).drain().processed, 0);
       recovered.close();
     } finally {
       rmSync(dir, { recursive: true, force: true });

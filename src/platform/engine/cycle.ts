@@ -70,11 +70,13 @@ export function enqueuePolicyCycle(
     `dec:${policy.id}:${nextId()}`,
     policy.version,
   );
+  decision.initialRuntimeState = state;
   const bundle: EvidenceBundle = {
     id: `bundle:${decision.id}`,
     policy,
     observations,
     decision,
+    initialRuntimeState: state,
   };
 
   dependencies.store.transaction(() => {

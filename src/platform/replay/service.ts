@@ -519,30 +519,61 @@ export class ReplayService {
         ? ((recordedDecision as Record<string, unknown>)
             .policyVersion as number)
         : bundlePolicyVersion;
-    const evaluationPolicy =
-      (bundleDecisionVersion === undefined
-        ? undefined
-        : this.safeGetPolicyVersion(policy.id, bundleDecisionVersion)) ??
-      policy;
     const storedPolicy = this.safeGetPolicy(policy.id);
     const storedDecision = this.safeGetDecision(recordedDecision.id);
     const expectedDecision = storedDecision ?? recordedDecision;
     const decisionSource: "store" | "bundle" = storedDecision
       ? "store"
       : "bundle";
+
     if (
-      storedPolicy &&
-      typeof storedPolicy.version === "number" &&
       bundlePolicyVersion !== undefined &&
-      storedPolicy.version !== bundlePolicyVersion
+      bundleDecisionVersion !== undefined &&
+      bundlePolicyVersion !== bundleDecisionVersion
     ) {
       mismatches.push(
         mismatch(
           "bundle-policy-version-mismatch",
           "bundle.policy.version",
-          storedPolicy.version,
           bundlePolicyVersion,
-          "Bundle was captured against a different policy version than the current store",
+          bundleDecisionVersion,
+          "Bundle policy and decision versions are inconsistent",
+        ),
+      );
+    }
+
+    const retainedPolicy =
+      bundleDecisionVersion === undefined
+        ? undefined
+        : this.safeGetPolicyVersion(policy.id, bundleDecisionVersion);
+    const evaluationPolicy = retainedPolicy ?? policy;
+    if (
+      retainedPolicy &&
+      canonicalize(retainedPolicy) !== canonicalize(policy)
+    ) {
+      mismatches.push(
+        mismatch(
+          "bundle-policy-version-mismatch",
+          "bundle.policy",
+          policy,
+          retainedPolicy,
+          "Retained historical policy does not match the policy captured in the bundle",
+        ),
+      );
+    } else if (
+      bundleDecisionVersion !== undefined &&
+      storedPolicy &&
+      typeof storedPolicy.version === "number" &&
+      storedPolicy.version !== bundleDecisionVersion &&
+      !retainedPolicy
+    ) {
+      mismatches.push(
+        mismatch(
+          "bundle-policy-version-mismatch",
+          "policyVersions",
+          bundleDecisionVersion,
+          storedPolicy.version,
+          "Captured policy version is no longer retained for historical replay",
         ),
       );
     }
@@ -636,7 +667,9 @@ export class ReplayService {
         .policyVersion === "number"
         ? ((expectedDecision as unknown as Record<string, unknown>)
             .policyVersion as number)
-        : (storedPolicy?.version ?? bundlePolicyVersion);
+        : (bundleDecisionVersion ??
+          storedPolicy?.version ??
+          bundlePolicyVersion);
     const actualPolicyVersion =
       typeof (actualDecision as unknown as Record<string, unknown>)
         .policyVersion === "number"

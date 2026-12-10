@@ -255,7 +255,7 @@ describe("replay service", () => {
     });
   }
 
-  it("reports a bundle captured against a different policy version", () => {
+  it("replays a retained historical bundle after the current policy advances", () => {
     const store = new PlatformStore({ path: ":memory:" });
     const bundle = fixtureBundle();
     seed(store, bundle);
@@ -264,8 +264,23 @@ describe("replay service", () => {
       store,
       evaluatorFor(bundle.decision),
     ).replay(bundle.id);
-    assert.equal(result.ok, false);
-    assert.ok(result.reasons.includes("bundle-policy-version-mismatch"));
+    assert.equal(result.ok, true);
+    assert.equal(result.status, "match");
+    assert.deepEqual(result.reasons, []);
+  });
+
+  it("evaluates with the retained policy rather than the current policy", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const bundle = fixtureBundle();
+    seed(store, bundle);
+    store.putPolicy(fixturePolicy({ version: 2, corroborationThreshold: 99 }));
+    let evaluatedVersion: number | undefined;
+    const result = new ReplayService(store, (policy) => {
+      evaluatedVersion = policy.version;
+      return evaluatorFor(bundle.decision)(policy, bundle.observations);
+    }).replay(bundle.id);
+    assert.equal(result.ok, true);
+    assert.equal(evaluatedVersion, 1);
   });
 
   it("rejects a tampered stored evidence hash", () => {

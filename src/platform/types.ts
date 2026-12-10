@@ -51,6 +51,8 @@ export interface Decision {
   priceUsd?: number | null;
   /** Signed policy version that produced this decision, when known. */
   policyVersion?: number;
+  /** Runtime state supplied to the policy engine before this decision. */
+  initialRuntimeState?: PolicyRuntimeState;
   signature?: string;
 }
 

@@ -129,6 +129,14 @@ BEGIN
 END;
 `,
   },
+  {
+    version: 4,
+    sql: `
+ALTER TABLE outbox ADD COLUMN rejected_at TEXT;
+ALTER TABLE outbox ADD COLUMN rejection_reason TEXT;
+CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(applied_at, rejected_at);
+`,
+  },
 ];
 
 /**
