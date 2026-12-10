@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
 import { API_BASE_DESCRIPTION, feedClient } from "../lib/feed-client";
 import { formatTimestamp, short, usd } from "../lib/format";
@@ -356,6 +356,7 @@ export function ConsoleApp() {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
   const [sseNonce, setSseNonce] = useState(0);
+  const stableFocusRef = useRef<HTMLButtonElement>(null);
 
   const {
     policies,
@@ -454,6 +455,7 @@ export function ConsoleApp() {
           <button
             type="button"
             className="outline-button"
+            ref={stableFocusRef}
             onClick={() => void refreshAll()}
             disabled={loading}
           >
@@ -807,6 +809,7 @@ export function ConsoleApp() {
             setEditor(null);
             setTab("overview");
             void refreshAll();
+            window.requestAnimationFrame(() => stableFocusRef.current?.focus());
           }}
         />
       ) : null}
