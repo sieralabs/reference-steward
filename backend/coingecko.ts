@@ -257,8 +257,7 @@ export class CoinGeckoClient {
   constructor(private readonly config: CoinGeckoConfig) {
     if (typeof config.apiKey !== "string" || config.apiKey.trim().length === 0)
       throw new Error("CoinGecko API key is required");
-    const rawBaseUrl =
-      config.baseUrl ?? "https://pro-api.coingecko.com/api/v3";
+    const rawBaseUrl = config.baseUrl ?? "https://pro-api.coingecko.com/api/v3";
     if (/[?#]$/.test(rawBaseUrl))
       throw new Error(
         "CoinGecko base URL must not include a query or fragment",
