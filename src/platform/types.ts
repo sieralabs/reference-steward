@@ -129,6 +129,8 @@ export interface EvidenceBundle {
   metadataDeadlineAt?: string;
   /** Runtime state before the decision was evaluated, when captured. */
   initialRuntimeState?: PolicyRuntimeState;
+  /** Runtime state produced by evaluation, for rejected-transition reconciliation. */
+  evaluatedRuntimeState?: PolicyRuntimeState;
 }
 
 export function canonicalize(value: unknown): string {

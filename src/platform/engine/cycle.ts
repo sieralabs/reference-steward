@@ -10,6 +10,7 @@ import {
   Policy,
   PolicyEngine,
   PolicyEngineResult,
+  PolicyRuntimeState,
 } from "../types";
 
 const ACTION_SET: ReadonlySet<DecisionAction> = new Set([
@@ -47,6 +48,21 @@ export interface CycleOutcome {
   receiptId: string | null;
 }
 
+export function runtimeStateForPolicy(
+  store: PlatformStore,
+  policy: Policy,
+): PolicyRuntimeState {
+  const storedState = store.getPolicyState(policy.id);
+  return storedState.policyVersion === policy.version
+    ? storedState
+    : {
+        status: "unavailable",
+        consecutiveFailures: 0,
+        candidateVotes: 0,
+        policyVersion: policy.version,
+      };
+}
+
 /**
  * Evaluates one policy and commits its runtime state plus an outbox event in a
  * single SQLite transaction. The caller drains the outbox so a multi-policy
@@ -58,16 +74,7 @@ export function enqueuePolicyCycle(
   observations: Observation[],
   timestamp: Date = dependencies.now?.() ?? new Date(),
 ): EnqueuedCycle {
-  const storedState = dependencies.store.getPolicyState(policy.id);
-  const state =
-    storedState.policyVersion === policy.version
-      ? storedState
-      : {
-          status: "unavailable" as const,
-          consecutiveFailures: 0,
-          candidateVotes: 0,
-          policyVersion: policy.version,
-        };
+  const state = runtimeStateForPolicy(dependencies.store, policy);
   const result = validateEngineResult(
     dependencies.engine(policy, state, observations, timestamp),
   );
@@ -86,9 +93,19 @@ export function enqueuePolicyCycle(
     observations,
     decision,
     initialRuntimeState: state,
+    evaluatedRuntimeState: {
+      ...result.state,
+      policyVersion: policy.version,
+    },
   };
 
   dependencies.store.transaction(() => {
+    const currentPolicy = dependencies.store.getPolicy(policy.id);
+    if (!currentPolicy || currentPolicy.version !== policy.version) {
+      throw new PolicyEngineError(
+        `policy ${policy.id} changed before decision publication`,
+      );
+    }
     dependencies.store.putPolicyState(policy.id, {
       ...result.state,
       policyVersion: policy.version,

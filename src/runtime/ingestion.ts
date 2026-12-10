@@ -161,7 +161,17 @@ export function enqueueReplayablePolicyCycle(
       decision,
       ...(metadataDeadlineAt ? { metadataDeadlineAt } : {}),
       initialRuntimeState,
+      evaluatedRuntimeState: {
+        ...result.state,
+        policyVersion: policy.version,
+      },
     } as EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
+    const currentPolicy = dependencies.store.getPolicy(policy.id);
+    if (!currentPolicy || currentPolicy.version !== policy.version) {
+      throw new Error(
+        `policy ${policy.id} changed before decision publication`,
+      );
+    }
     dependencies.store.putPolicyState(policy.id, {
       ...result.state,
       policyVersion: policy.version,

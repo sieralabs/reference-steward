@@ -15,7 +15,7 @@ pnpm build
 pnpm start
 ```
 
-`pnpm start` runs `src/runtime/server.ts` in production mode. It opens SQLite before the HTTP server, mounts the REST/SSE API and the Next.js console on one port (default `3012`), drains the transactional outbox on a timer, and starts CoinGecko ingestion only when `COINGECKO_API_KEY` is set, provider networking is enabled, and the admitted policy IDs and matching signer bindings are configured. With `SEED_DEMO=1` and the ID list truly unset, all stored policies are admitted for local demo use; set an empty ID list to disable demo ingestion. Leave the key or production admission bindings unset to run without provider traffic. Seeded data never contains a fabricated live price.
+`pnpm start` runs `src/runtime/server.ts` in production mode. It opens SQLite before the HTTP server, mounts the REST/SSE API and the Next.js console on one port (default `3012`), drains the transactional outbox on a timer, and starts CoinGecko ingestion only when `COINGECKO_API_KEY` is set, provider networking is enabled, `STEWARD_INGESTION_POLICY_IDS` contains at least one comma-separated ID, and matching signer bindings are configured. With `SEED_DEMO=1` and the ID list truly unset, all stored policies are admitted for local demo use; set an empty ID list to disable demo ingestion. Leave the key or production admission bindings unset to run without provider traffic. Seeded data never contains a fabricated live price.
 
 For local development, `pnpm dev` runs the same runtime in development mode. `pnpm fixture:server` starts a deterministic API-shaped fixture server on `127.0.0.1:4312` for isolated endpoint checks. It is not the product runtime.
 

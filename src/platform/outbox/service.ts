@@ -8,6 +8,7 @@ import {
   FeedStatus,
   Policy,
   Receipt,
+  canonicalize,
 } from "../types";
 
 const LIVE_ACTIONS: ReadonlySet<DecisionAction> = new Set([
@@ -45,6 +46,10 @@ export interface OutboxApplyOutcome {
   receipt?: Receipt;
 }
 
+export interface OutboxServiceOptions {
+  livePolicyAdmitted?: (policyId: string) => boolean;
+}
+
 export class OutboxValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -59,7 +64,10 @@ export class OutboxValidationError extends Error {
  * process restarts therefore cannot create duplicate revisions or receipts.
  */
 export class OutboxService {
-  constructor(private readonly store: PlatformStore) {}
+  constructor(
+    private readonly store: PlatformStore,
+    private readonly options: OutboxServiceOptions = {},
+  ) {}
 
   enqueue(decision: Decision, bundle: EvidenceBundle): boolean {
     validateDecision(decision);
@@ -162,6 +170,18 @@ export class OutboxService {
       this.store.putDecision(decision);
       this.ensureReceipt(decision, bundle, hash, now);
     }
+    if (bundle.evaluatedRuntimeState && bundle.initialRuntimeState) {
+      const currentState = this.store.getPolicyState(decision.policyId);
+      if (
+        canonicalize(currentState) ===
+        canonicalize(bundle.evaluatedRuntimeState)
+      ) {
+        this.store.putPolicyState(
+          decision.policyId,
+          bundle.initialRuntimeState,
+        );
+      }
+    }
     this.store.markOutboxRejected(
       eventId,
       `Decision ${decision.id} has expired provider metadata`,
@@ -215,6 +235,20 @@ export class OutboxService {
       throw new OutboxValidationError(
         `Policy ${decision.policyId} is not registered; refusing to publish a live decision`,
       );
+    }
+
+    if (
+      LIVE_ACTIONS.has(decision.action) &&
+      this.options.livePolicyAdmitted &&
+      !this.options.livePolicyAdmitted(decision.policyId)
+    ) {
+      this.store.putDecision(decision);
+      this.store.markOutboxRejected(
+        eventId,
+        `Policy ${decision.policyId} is not admitted for live publication`,
+        now,
+      );
+      return { skipped: true };
     }
 
     if (

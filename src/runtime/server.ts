@@ -71,7 +71,6 @@ export async function startRuntime(
   if (options.loadEnv !== false) loadEnvFile(resolve(cwd, ".env"), env);
 
   const store = new PlatformStore({ path: resolveDatabasePath(env) });
-  const outbox = new OutboxService(store);
   const engine = createBackendPolicyEngine();
   const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
   const fixtureSignerSecret = env.STEWARD_FIXTURE_SIGNER_SECRET;
@@ -129,6 +128,18 @@ export async function startRuntime(
     (seedDemo && configuredIngestionPolicyIds === undefined) ||
     (ingestionPolicyIds.length > 0 &&
       ingestionPolicyIds.every((id) => ingestionPolicySigners.has(id)));
+  const liveAdmissionIds =
+    configuredIngestionPolicyIds === undefined
+      ? undefined
+      : new Set(ingestionPolicyIds);
+  const outbox = new OutboxService(store, {
+    ...(liveAdmissionIds
+      ? {
+          livePolicyAdmitted: (policyId: string) =>
+            liveAdmissionIds.has(policyId),
+        }
+      : {}),
+  });
   let ingestion: ProviderIngestion | undefined;
   if (providerEnabled && providerKey && admissionConfigured) {
     const ledger = new DurableRateLedger(store, {

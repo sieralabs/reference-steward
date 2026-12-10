@@ -12,6 +12,7 @@ import {
   enqueuePolicyCycle,
   PolicyEngineError,
   resolveCycleOutcome,
+  runtimeStateForPolicy,
   validateEngineResult,
 } from "../engine/cycle";
 import {
@@ -67,6 +68,7 @@ export interface ApiServerOptions {
   maxBodyBytes?: number;
   logger?: ApiLogger;
   admittedPolicySigners?: ReadonlyMap<string, string>;
+  maxPolicies?: number;
 }
 
 export interface ApiServer extends Server {
@@ -96,6 +98,7 @@ export function createApiServer(
   const broadcaster = new RevisionBroadcaster(options.heartbeatMs ?? 20_000);
   const logger = options.logger ?? defaultLogger;
   const maxBodyBytes = options.maxBodyBytes ?? 1_000_000;
+  const maxPolicies = Math.max(1, options.maxPolicies ?? 256);
   const now = (): Date => options.now?.() ?? new Date();
   const nextId = options.idFactory ?? (() => randomUUID());
   const unsubscribe = store.subscribeRevisions((revision) =>
@@ -315,6 +318,10 @@ export function createApiServer(
       sendError(request, response, 409, "a new policy must start at version 1");
       return;
     }
+    if (!current && store.counts().policies >= maxPolicies) {
+      sendError(request, response, 503, "policy registration capacity reached");
+      return;
+    }
     const expectedSigner = options.admittedPolicySigners?.get(policy.id);
     if (
       !current &&
@@ -412,7 +419,7 @@ export function createApiServer(
             now: timestamp,
           }),
         ];
-    const state = store.getPolicyState(policyId);
+    const state = runtimeStateForPolicy(store, policy);
     const result = validateEngineResult(
       options.engine(policy, state, observations, timestamp),
     );
