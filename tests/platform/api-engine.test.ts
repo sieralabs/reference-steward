@@ -134,6 +134,7 @@ describe("backend policy engine through the API", () => {
       status: "unavailable",
       consecutiveFailures: 0,
       candidateVotes: 0,
+      policyVersion: 1,
     });
     const restoredReceipt = store.getReceiptByDecision(
       restored.results[0].decision.id,

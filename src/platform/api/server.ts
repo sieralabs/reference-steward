@@ -36,6 +36,7 @@ import {
 } from "./serialization";
 import { verifyPolicySignature } from "./signature";
 import { RevisionBroadcaster } from "./sse";
+import { signerMatchesBinding } from "../../runtime/admission";
 
 export type RequestHandler = (
   request: IncomingMessage,
@@ -65,6 +66,7 @@ export interface ApiServerOptions {
   fallback?: RequestHandler;
   maxBodyBytes?: number;
   logger?: ApiLogger;
+  admittedPolicySigners?: ReadonlyMap<string, string>;
 }
 
 export interface ApiServer extends Server {
@@ -311,6 +313,20 @@ export function createApiServer(
       }
     } else if (policy.version !== 1) {
       sendError(request, response, 409, "a new policy must start at version 1");
+      return;
+    }
+    const expectedSigner = options.admittedPolicySigners?.get(policy.id);
+    if (
+      !current &&
+      expectedSigner &&
+      !signerMatchesBinding(policy.signerPublicKey, expectedSigner)
+    ) {
+      sendError(
+        request,
+        response,
+        403,
+        "policy signer is not the operator-admitted signer for this policy ID",
+      );
       return;
     }
 

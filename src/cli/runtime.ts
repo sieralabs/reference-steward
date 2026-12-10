@@ -6,6 +6,7 @@ import {
   resolveCycleOutcome,
 } from "../platform/engine/cycle";
 import { CoinGeckoClient } from "../../backend/coingecko";
+import { signerMatchesBinding } from "../runtime/admission";
 import { createBackendPolicyEngine } from "../runtime/policy-engine";
 import {
   enqueueReplayablePolicyCycle,
@@ -536,7 +537,10 @@ async function runLiveCycle(
     .filter(
       (policy) =>
         admittedPolicyIds.includes(policy.id) &&
-        admittedPolicySigners.get(policy.id) === policy.signerPublicKey,
+        signerMatchesBinding(
+          policy.signerPublicKey,
+          admittedPolicySigners.get(policy.id) ?? "",
+        ),
     );
   const outcomes = policies.map((policy) => {
     const revision = store.currentRevision(policy.id) ?? null;

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { Candle } from "../../backend/domain";
 import { sameMints } from "../../backend/domain";
 import { StewardScheduler } from "../platform/scheduler/service";
+import { signerMatchesBinding } from "./admission";
 import { PlatformStore } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
@@ -131,7 +132,6 @@ export function enqueueReplayablePolicyCycle(
   return dependencies.store.transaction(() => {
     const storedRuntimeState = dependencies.store.getPolicyState(policy.id);
     const initialRuntimeState =
-      storedRuntimeState.policyVersion === undefined ||
       storedRuntimeState.policyVersion === policy.version
         ? storedRuntimeState
         : {
@@ -694,7 +694,10 @@ export class ProviderIngestion {
       if (this.admittedPolicyIds && !this.admittedPolicyIds.has(policy.id))
         return false;
       const expectedSigner = this.admittedPolicySigners?.get(policy.id);
-      return !expectedSigner || expectedSigner === policy.signerPublicKey;
+      return (
+        !expectedSigner ||
+        signerMatchesBinding(policy.signerPublicKey, expectedSigner)
+      );
     });
   }
 

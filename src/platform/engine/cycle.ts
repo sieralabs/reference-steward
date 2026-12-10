@@ -58,7 +58,16 @@ export function enqueuePolicyCycle(
   observations: Observation[],
   timestamp: Date = dependencies.now?.() ?? new Date(),
 ): EnqueuedCycle {
-  const state = dependencies.store.getPolicyState(policy.id);
+  const storedState = dependencies.store.getPolicyState(policy.id);
+  const state =
+    storedState.policyVersion === policy.version
+      ? storedState
+      : {
+          status: "unavailable" as const,
+          consecutiveFailures: 0,
+          candidateVotes: 0,
+          policyVersion: policy.version,
+        };
   const result = validateEngineResult(
     dependencies.engine(policy, state, observations, timestamp),
   );
@@ -80,7 +89,10 @@ export function enqueuePolicyCycle(
   };
 
   dependencies.store.transaction(() => {
-    dependencies.store.putPolicyState(policy.id, result.state);
+    dependencies.store.putPolicyState(policy.id, {
+      ...result.state,
+      policyVersion: policy.version,
+    });
     dependencies.outbox.enqueue(decision, bundle);
   });
 

@@ -201,6 +201,9 @@ export async function startRuntime(
     fixtureOnly: seedDemo || allowFixtureSigner,
     frontendAvailable: Boolean(nextHandler),
     heartbeatMs: envInteger(env, "SSE_HEARTBEAT_MS", 20_000),
+    ...(ingestionPolicySigners.size > 0
+      ? { admittedPolicySigners: ingestionPolicySigners }
+      : {}),
     providerStatus: () => ingestion?.status() ?? { enabled: false },
     fallback,
   });
