@@ -80,7 +80,11 @@ export class OutboxService {
     });
   }
 
-  drain(now = new Date().toISOString(), policyId?: string): OutboxDrainResult {
+  drain(
+    now = new Date().toISOString(),
+    policyId?: string,
+    policyIds?: ReadonlySet<string>,
+  ): OutboxDrainResult {
     const result: OutboxDrainResult = {
       processed: 0,
       applied: 0,
@@ -93,7 +97,9 @@ export class OutboxService {
     for (const event of this.store
       .pendingOutbox()
       .filter(
-        (item) => policyId === undefined || item.decision.policyId === policyId,
+        (item) =>
+          (policyId === undefined || item.decision.policyId === policyId) &&
+          (policyIds === undefined || policyIds.has(item.decision.policyId)),
       )) {
       result.processed += 1;
       try {

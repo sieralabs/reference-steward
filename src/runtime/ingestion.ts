@@ -676,7 +676,11 @@ export class ProviderIngestion {
     }
     try {
       publicationAt = this.now().toISOString();
-      const drained = this.outbox.drain(publicationAt);
+      const drained = this.outbox.drain(
+        publicationAt,
+        undefined,
+        this.admittedPolicyIds,
+      );
       if (drained.errors.length) {
         this.lastError = drained.errors.map((error) => error.error).join("; ");
       }
