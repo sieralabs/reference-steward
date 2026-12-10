@@ -329,6 +329,62 @@ describe("CoinGecko ingestion", () => {
     assert.equal(store.currentRevision("unadmitted-policy"), undefined);
   });
 
+  it("does not drain a pending live event for a foreign policy", async () => {
+    const { store, outbox, ingestion } = setup({
+      admittedPolicyIds: ["wsol-usdc"],
+    });
+    const foreignPolicy = policy({
+      id: "foreign-policy",
+      approvedPoolAddresses: [PRIMARY],
+      hysteresisWindow: 1,
+    });
+    store.putPolicy(foreignPolicy);
+    enqueueReplayablePolicyCycle(
+      {
+        store,
+        outbox,
+        engine: createBackendPolicyEngine(),
+        now: () => new Date(NOW),
+        idFactory: () => "foreign-cycle",
+      },
+      foreignPolicy,
+      [
+        buildProviderObservation({
+          policy: foreignPolicy,
+          metadata: {
+            poolAddress: PRIMARY,
+            dex: "orca",
+            baseMint: WSOL,
+            quoteMint: USDC,
+            baseTokenPriceUsd: 184.23,
+            quoteTokenPriceUsd: 1.0001,
+          },
+          trades: [
+            {
+              id: "foreign-trade",
+              price: 184.23,
+              volume: 100,
+              timestamp: "2026-12-09T17:39:30.000Z",
+            },
+          ],
+          candles: [candle()],
+          fetchedAt: NOW,
+        }),
+      ],
+      new Date(NOW),
+    );
+
+    await ingestion.runEvidenceCycle();
+
+    const pending = store
+      .listOutbox()
+      .find((event) => event.decision.policyId === "foreign-policy");
+    assert.ok(pending);
+    assert.equal(pending.appliedAt, undefined);
+    assert.equal(pending.rejectedAt, undefined);
+    assert.equal(store.currentRevision("foreign-policy"), undefined);
+  });
+
   it("requires the admitted signer to match the signed policy", async () => {
     const { provider, ingestion } = setup(
       {

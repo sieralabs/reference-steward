@@ -181,6 +181,26 @@ describe("replay service", () => {
     assert.equal(result.same, true);
   });
 
+  it("reports a decision signature presence mismatch", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const bundle = fixtureBundle({
+      decision: fixtureDecision({ signature: "recorded-signature" }),
+    });
+    seed(store, bundle);
+    const result = new ReplayService(store, (policy, observations) => ({
+      ...evaluatorFor(bundle.decision)(policy, observations),
+      signature: undefined,
+    })).replay(bundle.id);
+
+    assert.equal(result.ok, false);
+    assert.ok(result.reasons.includes("signature-mismatch"));
+    const signatureMismatch = result.mismatches.find(
+      (entry) => entry.code === "signature-mismatch",
+    );
+    assert.equal(signatureMismatch?.expected, "recorded-signature");
+    assert.equal(signatureMismatch?.actual, undefined);
+  });
+
   const mismatchCases: Array<{
     name: string;
     code: string;

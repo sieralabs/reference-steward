@@ -288,8 +288,7 @@ function compareDecisions(
     mismatches,
   );
   if (
-    expected.signature !== undefined &&
-    actual.signature !== undefined &&
+    (expected.signature !== undefined || actual.signature !== undefined) &&
     expected.signature !== actual.signature
   ) {
     mismatches.push(
