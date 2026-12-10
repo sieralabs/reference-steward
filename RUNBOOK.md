@@ -38,7 +38,7 @@ For a manual lifecycle check, use `POST /admin/cycle` with `Authorization: Beare
 
 ## Provider ingestion
 
-Set `COINGECKO_API_KEY` and leave `PROVIDER_NETWORK_DISABLED=0` to enable ingestion. The runtime performs a bulk pool metadata refresh every `POOL_METADATA_INTERVAL_MS` (default 60 seconds) and an evidence cycle every `EVIDENCE_INTERVAL_MS` (default 120 seconds) for up to `EVIDENCE_POLICY_LIMIT` policies. Every HTTP attempt, including retries, reserves a row in the durable SQLite rate ledger; the default cap is `COINGECKO_RATE_CAP=200000` calls per rolling 30 days.
+Set `COINGECKO_API_KEY`, leave `PROVIDER_NETWORK_DISABLED=0`, and set `STEWARD_INGESTION_POLICY_IDS` to a comma-separated list of operator-approved policy IDs to enable ingestion. Without all three conditions, provider ingestion remains disabled fail-closed. The runtime performs a bulk pool metadata refresh every `POOL_METADATA_INTERVAL_MS` (default 60 seconds) and an evidence cycle every `EVIDENCE_INTERVAL_MS` (default 120 seconds) for up to `EVIDENCE_POLICY_LIMIT` admitted policies. Every HTTP attempt, including retries, reserves a row in the durable SQLite rate ledger; the default cap is `COINGECKO_RATE_CAP=200000` calls per rolling 30 days.
 
 If the budget is exhausted, provider errors repeat, candles are incomplete, observations are stale, or mint identity does not match exactly, the affected policy becomes `hold`/`unavailable`. Do not bypass this by editing the database or serving a cached price. Inspect `/health` and the policy lineage instead.
 

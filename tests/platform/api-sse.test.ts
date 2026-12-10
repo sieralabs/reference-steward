@@ -391,42 +391,61 @@ describe("SSE revision ordering", () => {
       }
     }
 
-    const broadcaster = new RevisionBroadcaster(60_000, 2, 1, 1);
-    const wildcardRequest = new ReservedRequest();
-    const wildcardResponse = new ReservedResponse();
-    const policyRequest = new ReservedRequest();
-    const policyResponse = new ReservedResponse();
-
+    const wildcardFirst = new RevisionBroadcaster(60_000, 3, 1, 1);
     assert.equal(
-      broadcaster.add("*", wildcardRequest as never, wildcardResponse as never),
-      true,
-    );
-    assert.equal(
-      broadcaster.add(
-        "wsol-usdc",
-        policyRequest as never,
-        policyResponse as never,
-      ),
-      true,
-    );
-    assert.equal(
-      broadcaster.add(
-        "another-policy",
+      wildcardFirst.add(
+        "*",
         new ReservedRequest() as never,
         new ReservedResponse() as never,
       ),
-      false,
+      true,
     );
     assert.equal(
-      broadcaster.add(
+      wildcardFirst.add(
         "*",
         new ReservedRequest() as never,
         new ReservedResponse() as never,
       ),
       false,
     );
-    assert.equal(broadcaster.clientCount, 2);
-    broadcaster.close();
+    assert.equal(
+      wildcardFirst.add(
+        "wsol-usdc",
+        new ReservedRequest() as never,
+        new ReservedResponse() as never,
+      ),
+      true,
+    );
+    assert.equal(wildcardFirst.clientCount, 2);
+    wildcardFirst.close();
+
+    const policyFirst = new RevisionBroadcaster(60_000, 3, 1, 1);
+    assert.equal(
+      policyFirst.add(
+        "another-policy",
+        new ReservedRequest() as never,
+        new ReservedResponse() as never,
+      ),
+      true,
+    );
+    assert.equal(
+      policyFirst.add(
+        "another-policy-2",
+        new ReservedRequest() as never,
+        new ReservedResponse() as never,
+      ),
+      false,
+    );
+    assert.equal(
+      policyFirst.add(
+        "*",
+        new ReservedRequest() as never,
+        new ReservedResponse() as never,
+      ),
+      true,
+    );
+    assert.equal(policyFirst.clientCount, 2);
+    policyFirst.close();
   });
 
   it("disconnects a slow wildcard client before its revision queue grows unbounded", () => {

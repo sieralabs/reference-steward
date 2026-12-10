@@ -48,7 +48,7 @@ export class RevisionBroadcaster {
     filter: SseFilter,
     request: IncomingMessage,
     response: ServerResponse,
-    initial: readonly FeedRevision[] = [],
+    initial: readonly FeedRevision[] | (() => readonly FeedRevision[]) = [],
   ): boolean {
     const wildcardClients = [...this.clients].filter(
       (client) => client.filter === "*",
@@ -80,7 +80,8 @@ export class RevisionBroadcaster {
     };
     this.clients.add(client);
 
-    for (const revision of initial) {
+    const snapshot = typeof initial === "function" ? initial() : initial;
+    for (const revision of snapshot) {
       this.enqueue(client, revision);
       this.drain(client);
       if (!this.clients.has(client)) break;

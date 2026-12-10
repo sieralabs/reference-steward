@@ -149,11 +149,14 @@ export function createApiServer(
 
     if (pathname === "/stream") {
       requireMethod(request, response, method, ["GET"]);
-      const initial = store
-        .listPolicies()
-        .map((policy) => store.currentRevision(policy.id))
-        .filter((revision): revision is FeedRevision => Boolean(revision));
-      if (!broadcaster.add("*", request, response, initial)) {
+      if (
+        !broadcaster.add("*", request, response, () =>
+          store
+            .listPolicies()
+            .map((policy) => store.currentRevision(policy.id))
+            .filter((revision): revision is FeedRevision => Boolean(revision)),
+        )
+      ) {
         sendError(request, response, 503, "SSE connection limit reached");
       }
       return;
@@ -471,9 +474,11 @@ export function createApiServer(
       (parts[2] === "events" || parts[2] === "stream")
     ) {
       requireMethod(request, response, method, ["GET"]);
-      const current = store.currentRevision(policyId);
       if (
-        !broadcaster.add(policyId, request, response, current ? [current] : [])
+        !broadcaster.add(policyId, request, response, () => {
+          const current = store.currentRevision(policyId);
+          return current ? [current] : [];
+        })
       ) {
         sendError(request, response, 503, "SSE connection limit reached");
       }

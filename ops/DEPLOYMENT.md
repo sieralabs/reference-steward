@@ -43,11 +43,14 @@ DATABASE_URL=file:/opt/reference-steward/data/reference-steward.sqlite
 STEWARD_ADMIN_TOKEN=<long-random-value>
 COINGECKO_API_KEY=<secret, or empty to disable ingestion>
 PROVIDER_NETWORK_DISABLED=0
+STEWARD_INGESTION_POLICY_IDS=<comma-separated operator-approved policy IDs>
 SEED_DEMO=0
 STEWARD_ALLOW_FIXTURE_SIGNER=0
 ```
 
 Production must set `SEED_DEMO=0`. Demo policies belong only in an explicitly isolated local or test environment with a separate database and credentials. Never enable demo seeding or the fixture signer in production; fixture signatures are not safe production authorization. The service reads the file through systemd; do not source it into a shell that logs commands.
+
+Provider ingestion is enabled only when `COINGECKO_API_KEY` is configured, `PROVIDER_NETWORK_DISABLED=0`, and `STEWARD_INGESTION_POLICY_IDS` contains at least one admitted policy ID. A valid policy signature alone permits registration but does not grant access to production provider capacity. Leave the admission list empty to fail closed.
 
 ## Systemd
 
