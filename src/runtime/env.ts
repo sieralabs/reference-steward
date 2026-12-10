@@ -60,6 +60,17 @@ export function envIntegerWithUnsetFallback(
     : envInteger(env, key, explicitFallback);
 }
 
+export function envIntegerWithBlankFallback(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: number,
+  blankFallback: number,
+): number {
+  return env[key] !== undefined && !env[key]?.trim()
+    ? blankFallback
+    : envInteger(env, key, fallback);
+}
+
 export function envString(
   env: NodeJS.ProcessEnv,
   key: string,

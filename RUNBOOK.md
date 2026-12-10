@@ -36,6 +36,8 @@ For a manual lifecycle check, use `POST /admin/cycle` with `Authorization: Beare
 
 `SEED_DEMO=1 STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm dev` creates the three manifest policies (`ubf-a-sol`, `ubf-b-sol`, `wsol-usdc`) and one unavailable bootstrap revision per policy when no revision exists. Seeding is idempotent for the same signer and never overwrites a retained operator version. Do not enable the demo seed in a production service that accepts real operator policies.
 
+To verify this demo store specifically, run `STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm exec tsx src/cli/steward.ts verify`.
+
 ## Provider ingestion
 
 Set `COINGECKO_API_KEY`, leave `PROVIDER_NETWORK_DISABLED=0`, and set `STEWARD_INGESTION_POLICY_IDS` to a non-empty comma-separated list of operator-approved policy IDs. Add matching `STEWARD_INGESTION_POLICY_SIGNERS` entries as `policyId=signerPublicKey` or portable `policyId=sha256:hex`; the hash is SHA-256 over the stored signerPublicKey UTF-8 bytes with no trailing newline. Provider setup and policy admission are separate: a key plus enabled networking can make `/health` report `provider.enabled: true`, while policies whose IDs lack a matching signer binding are excluded from evidence cycles and receive no updates. In demo mode, a truly unset ID list snapshots only policies stored at startup; policies registered later are not ingested until restart. Set an empty ID list to disable demo ingestion. The runtime performs a bulk pool metadata refresh every `POOL_METADATA_INTERVAL_MS` (default 60 seconds) and an evidence cycle every `EVIDENCE_INTERVAL_MS` (default 120 seconds) for up to `EVIDENCE_POLICY_LIMIT` admitted policies. Every HTTP attempt, including retries, reserves a row in the durable SQLite rate ledger; the default cap is `COINGECKO_RATE_CAP=200000` calls per rolling 30 days.
@@ -48,7 +50,7 @@ If the budget is exhausted, provider errors repeat, candles are incomplete, obse
 2. Stop the service with `SIGTERM` and wait for graceful shutdown.
 3. Start the same command with the same database path.
 4. Confirm the latest revision number, status, evidence hash, and receipt id are unchanged, and that history has no duplicate decision.
-5. Run `STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm exec tsx src/cli/steward.ts verify` against the store to replay all stored bundles.
+5. Run `pnpm exec tsx src/cli/steward.ts verify` with the same `STEWARD_DB_PATH` or `DATABASE_URL` used by the service to replay all stored bundles.
 
 The transactional outbox makes application idempotent across restarts. A lower revision after restart indicates a database-path mistake, not a valid rollback.
 

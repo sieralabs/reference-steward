@@ -15,6 +15,7 @@ import { StewardScheduler } from "../platform/scheduler/service";
 import {
   envFlag,
   envInteger,
+  envIntegerWithBlankFallback,
   envIntegerWithUnsetFallback,
   envString,
   loadEnvFile,
@@ -154,11 +155,12 @@ export async function startRuntime(
   });
   let ingestion: ProviderIngestion | undefined;
   if (providerEnabled && providerKey && admissionConfigured) {
-    const ledger = new DurableRateLedger(store, {
-      cap: envIntegerWithUnsetFallback(env, "COINGECKO_RATE_CAP", 200_000, 0),
-    });
+    let ledger: DurableRateLedger;
     let client: CoinGeckoClient;
     try {
+      ledger = new DurableRateLedger(store, {
+        cap: envIntegerWithUnsetFallback(env, "COINGECKO_RATE_CAP", 200_000, 0),
+      });
       client = new CoinGeckoClient({
         apiKey: providerKey,
         baseUrl: envString(
@@ -247,7 +249,7 @@ export async function startRuntime(
   const address = server.address() as AddressInfo;
   const actualPort = address.port;
   const scheduler = new StewardScheduler({
-    intervalMs: envIntegerWithUnsetFallback(
+    intervalMs: envIntegerWithBlankFallback(
       env,
       "OUTBOX_DRAIN_INTERVAL_MS",
       15_000,

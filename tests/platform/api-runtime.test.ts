@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
-import { envInteger, envIntegerWithUnsetFallback } from "../../src/runtime/env";
+import {
+  envInteger,
+  envIntegerWithBlankFallback,
+  envIntegerWithUnsetFallback,
+} from "../../src/runtime/env";
 import { PlatformStore } from "../../src/platform/db/store";
 
 describe("runtime server", () => {
@@ -33,6 +37,24 @@ describe("runtime server", () => {
     );
     assert.equal(
       envIntegerWithUnsetFallback({ NODE_ENV: "test" }, "VALUE", 15_000, 0),
+      15_000,
+    );
+    assert.equal(
+      envIntegerWithBlankFallback(
+        { NODE_ENV: "test", VALUE: "   " },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      0,
+    );
+    assert.equal(
+      envIntegerWithBlankFallback(
+        { NODE_ENV: "test", VALUE: "invalid" },
+        "VALUE",
+        15_000,
+        0,
+      ),
       15_000,
     );
   });
