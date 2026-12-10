@@ -355,6 +355,7 @@ export function ConsoleApp() {
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [simulationInvalidation, setSimulationInvalidation] = useState(0);
+  const [policyPersistenceNonce, setPolicyPersistenceNonce] = useState(0);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
   const [sseNonce, setSseNonce] = useState(0);
   const stableFocusRef = useRef<HTMLButtonElement>(null);
@@ -797,7 +798,7 @@ export function ConsoleApp() {
                     />
                   ) : (
                     <ReceiptPanel
-                      key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}`}
+                      key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}:${policyPersistenceNonce}`}
                       policy={selectedPolicy}
                     />
                   )}
@@ -825,6 +826,7 @@ export function ConsoleApp() {
           onClose={() => setEditor(null)}
           onPersisted={() => {
             setSimulationInvalidation((value) => value + 1);
+            setPolicyPersistenceNonce((value) => value + 1);
             void refreshAll();
           }}
           onSaved={() => {
