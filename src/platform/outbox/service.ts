@@ -170,11 +170,15 @@ export class OutboxService {
       this.store.putDecision(decision);
       this.ensureReceipt(decision, bundle, hash, now);
     }
-    if (bundle.evaluatedRuntimeState && bundle.initialRuntimeState) {
+    if (
+      bundle.evaluatedRuntimeState?.transitionId === decision.id &&
+      bundle.initialRuntimeState
+    ) {
       const currentState = this.store.getPolicyState(decision.policyId);
       if (
+        currentState.transitionId === decision.id &&
         canonicalize(currentState) ===
-        canonicalize(bundle.evaluatedRuntimeState)
+          canonicalize(bundle.evaluatedRuntimeState)
       ) {
         this.store.putPolicyState(
           decision.policyId,

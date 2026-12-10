@@ -130,7 +130,11 @@ export async function startRuntime(
       ingestionPolicyIds.every((id) => ingestionPolicySigners.has(id)));
   const liveAdmissionIds =
     configuredIngestionPolicyIds === undefined
-      ? undefined
+      ? providerEnabled && !seedDemo
+        ? new Set<string>()
+        : seedDemo
+          ? new Set(ingestionPolicyIds)
+          : undefined
       : new Set(ingestionPolicyIds);
   const outbox = new OutboxService(store, {
     ...(liveAdmissionIds

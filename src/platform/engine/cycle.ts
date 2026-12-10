@@ -87,16 +87,18 @@ export function enqueuePolicyCycle(
     policy.version,
   );
   decision.initialRuntimeState = state;
+  const evaluatedRuntimeState = {
+    ...result.state,
+    policyVersion: policy.version,
+    transitionId: decision.id,
+  };
   const bundle: EvidenceBundle = {
     id: `bundle:${decision.id}`,
     policy,
     observations,
     decision,
     initialRuntimeState: state,
-    evaluatedRuntimeState: {
-      ...result.state,
-      policyVersion: policy.version,
-    },
+    evaluatedRuntimeState,
   };
 
   dependencies.store.transaction(() => {
@@ -109,6 +111,7 @@ export function enqueuePolicyCycle(
     dependencies.store.putPolicyState(policy.id, {
       ...result.state,
       policyVersion: policy.version,
+      transitionId: decision.id,
     });
     dependencies.outbox.enqueue(decision, bundle);
   });

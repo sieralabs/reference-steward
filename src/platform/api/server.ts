@@ -318,10 +318,6 @@ export function createApiServer(
       sendError(request, response, 409, "a new policy must start at version 1");
       return;
     }
-    if (!current && store.counts().policies >= maxPolicies) {
-      sendError(request, response, 503, "policy registration capacity reached");
-      return;
-    }
     const expectedSigner = options.admittedPolicySigners?.get(policy.id);
     if (
       !current &&
@@ -334,6 +330,10 @@ export function createApiServer(
         403,
         "policy signer is not the operator-admitted signer for this policy ID",
       );
+      return;
+    }
+    if (!current && !expectedSigner && store.counts().policies >= maxPolicies) {
+      sendError(request, response, 503, "policy registration capacity reached");
       return;
     }
 

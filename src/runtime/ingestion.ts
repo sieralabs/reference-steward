@@ -154,6 +154,11 @@ export function enqueueReplayablePolicyCycle(
       initialRuntimeState: PolicyRuntimeState;
     };
     decision.initialRuntimeState = initialRuntimeState;
+    const evaluatedRuntimeState = {
+      ...result.state,
+      policyVersion: policy.version,
+      transitionId: decision.id,
+    };
     const bundle = {
       id: `bundle:${decision.id}`,
       policy,
@@ -161,10 +166,7 @@ export function enqueueReplayablePolicyCycle(
       decision,
       ...(metadataDeadlineAt ? { metadataDeadlineAt } : {}),
       initialRuntimeState,
-      evaluatedRuntimeState: {
-        ...result.state,
-        policyVersion: policy.version,
-      },
+      evaluatedRuntimeState,
     } as EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
     const currentPolicy = dependencies.store.getPolicy(policy.id);
     if (!currentPolicy || currentPolicy.version !== policy.version) {
@@ -175,6 +177,7 @@ export function enqueueReplayablePolicyCycle(
     dependencies.store.putPolicyState(policy.id, {
       ...result.state,
       policyVersion: policy.version,
+      transitionId: decision.id,
     });
     dependencies.outbox.enqueue(decision, bundle);
     return { decision, bundle, result };

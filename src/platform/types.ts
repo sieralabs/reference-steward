@@ -78,6 +78,8 @@ export interface FeedRevision {
 export interface PolicyRuntimeState {
   /** Signed policy version that produced this state. */
   policyVersion?: number;
+  /** Decision that owns this persisted transition, when produced by a cycle. */
+  transitionId?: string;
   status: FeedStatus;
   activePoolAddress?: string;
   consecutiveFailures: number;
