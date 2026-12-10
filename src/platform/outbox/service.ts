@@ -127,6 +127,10 @@ export class OutboxService {
     bundle: EvidenceBundle,
     now: string,
   ): void {
+    const currentEvent = this.store.getOutbox(eventId);
+    if (!currentEvent || currentEvent.appliedAt || currentEvent.rejectedAt) {
+      return;
+    }
     const current = this.store.currentRevision(decision.policyId);
     const currentIsNewer =
       current &&
@@ -134,6 +138,7 @@ export class OutboxService {
       Date.parse(current.timestamp) > Date.parse(decision.timestamp);
     if (!currentIsNewer) {
       const hash = evidenceHash(bundle);
+      this.retainEvidence(bundle);
       this.store.putDecision(decision);
       this.store.appendRevision({
         policyId: decision.policyId,
@@ -148,6 +153,14 @@ export class OutboxService {
           ? { policyVersion: decision.policyVersion }
           : {}),
       });
+      this.store.putReceipt(this.createReceipt(decision, bundle, hash, now));
+    } else {
+      // A newer revision wins publication, but the rejected decision remains
+      // part of the durable evidence and lineage audit.
+      const hash = evidenceHash(bundle);
+      this.retainEvidence(bundle);
+      this.store.putDecision(decision);
+      this.store.putReceipt(this.createReceipt(decision, bundle, hash, now));
     }
     this.store.markOutboxRejected(
       eventId,
@@ -162,6 +175,10 @@ export class OutboxService {
     bundle: EvidenceBundle,
     now: string,
   ): OutboxApplyOutcome {
+    const currentEvent = this.store.getOutbox(eventId);
+    if (!currentEvent || currentEvent.appliedAt || currentEvent.rejectedAt) {
+      return { skipped: true };
+    }
     validateDecision(decision);
     validateBundle(decision, bundle);
 
@@ -243,12 +260,7 @@ export class OutboxService {
       }
     }
 
-    for (const observation of bundle.observations) {
-      // Retain identifiable rejected/stale evidence for audit, while an
-      // unrelated malformed retained item cannot block valid selected evidence.
-      if (observation && typeof observation.id === "string" && observation.id)
-        this.store.putObservation(observation);
-    }
+    this.retainEvidence(bundle);
     this.store.putDecision(decision);
     const resolved = resolveStatus(decision, policy, previous);
     const activeObservation = decision.activePoolAddress
@@ -294,6 +306,15 @@ export class OutboxService {
       memoStatus: "pending",
       createdAt: now,
     };
+  }
+
+  private retainEvidence(bundle: EvidenceBundle): void {
+    for (const observation of bundle.observations) {
+      // Retain identifiable rejected/stale evidence for audit, while an
+      // unrelated malformed retained item cannot block valid selected evidence.
+      if (observation && typeof observation.id === "string" && observation.id)
+        this.store.putObservation(observation);
+    }
   }
 }
 

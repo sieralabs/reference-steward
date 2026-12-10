@@ -320,6 +320,7 @@ export function createApiServer(
           id: `policy-update:${policy.id}:v${policy.version}:${nextId()}`,
           policyId: policy.id,
           action: "hold",
+          kind: "policy-invalidation",
           reason: `Policy version ${policy.version} retained; awaiting fresh corroborated evidence`,
           evidencePointers: [],
           observationIds: [],

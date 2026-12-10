@@ -1,5 +1,6 @@
 import { strict as assert } from "node:assert";
 import { generateKeyPairSync } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -8,7 +9,13 @@ import { createApiServer, type ApiServer } from "../../src/platform/api/server";
 import { normalizePolicyInput } from "../../src/platform/api/serialization";
 import { signPolicyPayload } from "../../src/platform/api/signature";
 import { PlatformStore } from "../../src/platform/db/store";
-import { Observation, Policy, PolicyEngine } from "../../src/platform/types";
+import { RevisionBroadcaster } from "../../src/platform/api/sse";
+import {
+  FeedRevision,
+  Observation,
+  Policy,
+  PolicyEngine,
+} from "../../src/platform/types";
 
 const keys = generateKeyPairSync("ed25519");
 const publicKey = keys.publicKey
@@ -217,5 +224,68 @@ describe("SSE feed broadcast", () => {
     connection.close();
     await server.shutdown();
     assert.equal(store.isClosed, false);
+  });
+});
+
+function revision(revisionNumber: number): FeedRevision {
+  return {
+    policyId: "wsol-usdc",
+    revision: revisionNumber,
+    status: "live",
+    evidenceHash: `hash-${revisionNumber}`,
+    decisionId: `decision-${revisionNumber}`,
+    timestamp: `2026-12-10T00:00:0${revisionNumber}.000Z`,
+  };
+}
+
+describe("SSE revision ordering", () => {
+  it("publishes an unseen CLI revision before a local commit", () => {
+    const dir = mkdtempSync(join(tmpdir(), "steward-ordering-"));
+    const path = join(dir, "ordering.sqlite");
+    const apiStore = new PlatformStore({ path });
+    const cliStore = new PlatformStore({ path });
+    const delivered: number[] = [];
+    const unsubscribe = apiStore.subscribeRevisions((value) =>
+      delivered.push(value.revision),
+    );
+    try {
+      cliStore.appendRevision(revision(1));
+      apiStore.appendRevision(revision(2));
+      assert.deepEqual(delivered, [1, 2]);
+    } finally {
+      unsubscribe();
+      apiStore.close();
+      cliStore.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not emit a lower external revision after the snapshot", () => {
+    class MockRequest extends EventEmitter {}
+    class MockResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      readonly chunks: string[] = [];
+      writeHead(): void {}
+      flushHeaders(): void {}
+      write(chunk: string): boolean {
+        this.chunks.push(chunk);
+        return true;
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000);
+    const request = new MockRequest();
+    const response = new MockResponse();
+    broadcaster.add("wsol-usdc", request as never, response as never, [
+      revision(2),
+    ]);
+    broadcaster.broadcast(revision(1));
+    broadcaster.broadcast(revision(2));
+    assert.equal(response.chunks.join("").match(/event: revision/g)?.length, 1);
+    broadcaster.close();
   });
 });

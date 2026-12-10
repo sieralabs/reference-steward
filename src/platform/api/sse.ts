@@ -8,6 +8,9 @@ interface SseClient {
   filter: SseFilter;
   request: IncomingMessage;
   response: ServerResponse;
+  cursor: Map<string, number>;
+  queue: FeedRevision[];
+  draining: boolean;
 }
 
 /**
@@ -42,10 +45,18 @@ export class RevisionBroadcaster {
       "x-accel-buffering": "no",
     });
     response.write("retry: 2000\n\n");
-    const client: SseClient = { filter, request, response };
+    const client: SseClient = {
+      filter,
+      request,
+      response,
+      cursor: new Map(),
+      queue: [],
+      draining: false,
+    };
     this.clients.add(client);
 
-    for (const revision of initial) this.writeRevision(client, revision);
+    for (const revision of initial) this.enqueue(client, revision);
+    this.drain(client);
 
     const remove = () => this.remove(client);
     request.on("close", remove);
@@ -58,8 +69,29 @@ export class RevisionBroadcaster {
   broadcast(revision: FeedRevision): void {
     for (const client of [...this.clients]) {
       if (client.filter === "*" || client.filter === revision.policyId) {
-        this.writeRevision(client, revision);
+        this.enqueue(client, revision);
+        this.drain(client);
       }
+    }
+  }
+
+  private enqueue(client: SseClient, revision: FeedRevision): void {
+    const cursor = client.cursor.get(revision.policyId) ?? 0;
+    if (revision.revision <= cursor) return;
+    client.cursor.set(revision.policyId, revision.revision);
+    client.queue.push(revision);
+  }
+
+  private drain(client: SseClient): void {
+    if (client.draining) return;
+    client.draining = true;
+    try {
+      while (client.queue.length) {
+        const revision = client.queue.shift();
+        if (revision) this.writeRevision(client, revision);
+      }
+    } finally {
+      client.draining = false;
     }
   }
 

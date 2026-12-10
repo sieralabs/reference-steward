@@ -49,6 +49,7 @@ export type ReplayStatus =
 export type ReplayMismatchCode =
   | "policy-id-mismatch"
   | "action-mismatch"
+  | "decision-kind-mismatch"
   | "reason-mismatch"
   | "evidence-pointers-mismatch"
   | "active-pool-mismatch"
@@ -96,6 +97,7 @@ interface NormalizedDecision {
   evidencePointers: string[];
   activePoolAddress?: string;
   observationIds: string[];
+  kind?: string;
   policyVersion?: number;
   priceUsd?: number | null;
   signature?: string;
@@ -151,6 +153,7 @@ function normalizeDecision(
     policyId:
       typeof record.policyId === "string" ? record.policyId : fallback.policyId,
     action: typeof record.action === "string" ? record.action : undefined,
+    kind: typeof record.kind === "string" ? record.kind : undefined,
     reason: typeof record.reason === "string" ? record.reason : undefined,
     evidencePointers: normalizeEvidencePointers(
       record.evidencePointers ?? record.evidence,
@@ -236,6 +239,13 @@ function compareDecisions(
     mismatches,
   );
   compareScalar(
+    "decision-kind-mismatch",
+    "kind",
+    expected.kind,
+    actual.kind,
+    mismatches,
+  );
+  compareScalar(
     "reason-mismatch",
     "reason",
     expected.reason,
@@ -297,6 +307,22 @@ function compareDecisions(
 
 function uniqueReasons(mismatches: ReplayMismatch[]): ReplayMismatchCode[] {
   return [...new Set(mismatches.map((entry) => entry.code))];
+}
+
+function isPolicyInvalidationDecision(value: unknown): boolean {
+  return isRecord(value) && value.kind === "policy-invalidation";
+}
+
+function replayPolicyInvalidation(policy: Policy): ReplayDecision {
+  return {
+    policyId: policy.id,
+    action: "hold",
+    kind: "policy-invalidation",
+    reason: `Policy version ${policy.version} retained; awaiting fresh corroborated evidence`,
+    evidencePointers: [],
+    observationIds: [],
+    policyVersion: policy.version,
+  };
 }
 
 function emptyResult(
@@ -619,11 +645,18 @@ export class ReplayService {
 
     let actualDecision: ReplayDecision;
     try {
-      actualDecision = this.evaluate(evaluationPolicy, observations, {
-        timestamp: recordedDecision.timestamp,
-        recordedDecision: expectedDecision,
-        policy: evaluationPolicy,
-      });
+      // A signed policy update intentionally creates a hold with no evidence.
+      // It is not an observation evaluation, so replay must use the durable
+      // marker rather than asking the generic evaluator to invent a reason.
+      actualDecision =
+        isPolicyInvalidationDecision(recordedDecision) ||
+        isPolicyInvalidationDecision(expectedDecision)
+          ? replayPolicyInvalidation(evaluationPolicy)
+          : this.evaluate(evaluationPolicy, observations, {
+              timestamp: recordedDecision.timestamp,
+              recordedDecision: expectedDecision,
+              policy: evaluationPolicy,
+            });
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       return {

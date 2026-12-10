@@ -186,6 +186,7 @@ describe("outbox drain", () => {
     const value = decision("expired-metadata", "publish", "pool-a");
     outbox.enqueue(value, {
       ...bundleFor(value),
+      observations: [observation("expired-observation")],
       metadataDeadlineAt: "2026-12-10T00:10:00.000Z",
     });
 
@@ -194,7 +195,15 @@ describe("outbox drain", () => {
     assert.match(result.errors[0]?.error ?? "", /expired provider metadata/);
     assert.equal(store.listRevisions("p").length, 1);
     assert.equal(store.currentRevision("p")?.status, "unavailable");
+    assert.equal(store.listObservations("p").length, 1);
+    assert.equal(store.listDecisions("p").length, 1);
+    assert.equal(store.listReceipts().length, 1);
+    assert.equal(
+      store.listReceipts()[0]?.evidenceBundleId,
+      "bundle:expired-metadata",
+    );
     assert.equal(store.outboxStats().pending, 0);
+    assert.equal(store.counts().pendingOutbox, 0);
     assert.equal(store.outboxStats().rejected, 1);
     assert.equal(
       store.listOutbox()[0]?.rejectionReason,

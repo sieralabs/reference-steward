@@ -283,6 +283,68 @@ describe("replay service", () => {
     assert.equal(evaluatedVersion, 1);
   });
 
+  it("replays a marked policy invalidation without invoking observation evaluation", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const policy = fixturePolicy({ version: 2 });
+    const {
+      activePoolAddress: _activePoolAddress,
+      priceUsd: _priceUsd,
+      ...decisionBase
+    } = fixtureDecision({
+      id: "policy-update:policy-1:v2:update-1",
+      action: "hold",
+      kind: "policy-invalidation",
+      reason: "Policy version 2 retained; awaiting fresh corroborated evidence",
+      evidencePointers: [],
+      observationIds: [],
+      policyVersion: 2,
+    });
+    const decision = decisionBase;
+    const bundle = fixtureBundle({
+      id: "bundle:policy-update:policy-1:v2:update-1",
+      policy,
+      observations: [],
+      decision,
+    });
+    seed(store, bundle);
+
+    const result = new ReplayService(store, () => {
+      throw new Error("generic observation evaluator must not run");
+    }).replay(bundle.id);
+
+    assert.equal(result.ok, true);
+    assert.equal(result.status, "match");
+    assert.deepEqual(result.reasons, []);
+  });
+
+  it("rejects a marked invalidation whose durable reason is tampered", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const policy = fixturePolicy({ version: 2 });
+    const {
+      activePoolAddress: _activePoolAddress,
+      priceUsd: _priceUsd,
+      ...decisionBase
+    } = fixtureDecision({
+      action: "hold",
+      kind: "policy-invalidation",
+      reason: "tampered invalidation reason",
+      evidencePointers: [],
+      observationIds: [],
+      policyVersion: 2,
+    });
+    const decision = decisionBase;
+    const bundle = fixtureBundle({ policy, observations: [], decision });
+    seed(store, bundle);
+
+    const result = new ReplayService(store, () => {
+      throw new Error("generic observation evaluator must not run");
+    }).replay(bundle.id);
+
+    assert.equal(result.ok, false);
+    assert.equal(result.status, "mismatch");
+    assert.ok(result.reasons.includes("reason-mismatch"));
+  });
+
   it("rejects a tampered stored evidence hash", () => {
     const store = new PlatformStore({ path: ":memory:" });
     const bundle = fixtureBundle();

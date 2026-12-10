@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 export type FeedStatus = "live" | "unavailable";
 export type DecisionAction =
   "publish" | "switch" | "hold" | "restore" | "rollback";
+export type DecisionKind = "policy-invalidation";
 
 export interface Observation {
   id: string;
@@ -43,6 +44,8 @@ export interface Decision {
   id: string;
   policyId: string;
   action: DecisionAction;
+  /** Durable marker for holds emitted by a signed policy version update. */
+  kind?: DecisionKind;
   reason: string;
   evidencePointers: string[];
   timestamp: string;

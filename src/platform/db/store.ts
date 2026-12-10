@@ -218,16 +218,33 @@ export class PlatformStore {
 
   private flushRevisionEvents(): void {
     if (!this.pendingRevisions.length) return;
-    const events = this.pendingRevisions;
+    const policies = new Set(
+      this.pendingRevisions.map((revision) => revision.policyId),
+    );
     this.pendingRevisions = [];
-    for (const revision of events) {
-      this.seenRevisions.set(revision.policyId, revision.revision);
-      for (const listener of [...this.listeners]) {
-        try {
-          listener(clone(revision));
-        } catch {
-          // A broken subscriber must never roll back committed feed state.
-        }
+
+    // A different SQLite connection (for example, the CLI) may have committed
+    // an earlier revision since our last poll. Re-read the durable high-water
+    // range before publishing local events so a local revision cannot advance
+    // `seenRevisions` past an unseen external revision.
+    for (const policyId of policies) {
+      const seen = this.seenRevisions.get(policyId) ?? 0;
+      const rows = this.db
+        .prepare(
+          "SELECT body FROM feed_revisions WHERE policy_id = ? AND revision > ? ORDER BY revision",
+        )
+        .all(policyId, seen) as Array<{ body: string }>;
+      for (const row of rows) this.notifyRevision(parseRow<FeedRevision>(row));
+    }
+  }
+
+  private notifyRevision(revision: FeedRevision): void {
+    this.seenRevisions.set(revision.policyId, revision.revision);
+    for (const listener of [...this.listeners]) {
+      try {
+        listener(clone(revision));
+      } catch {
+        // A broken subscriber must never roll back committed feed state.
       }
     }
   }
@@ -250,15 +267,8 @@ export class PlatformStore {
         .all(policyId, seen) as Array<{ body: string }>;
       for (const row of rows) {
         const revision = parseRow<FeedRevision>(row);
-        this.seenRevisions.set(revision.policyId, revision.revision);
         delivered += 1;
-        for (const listener of [...this.listeners]) {
-          try {
-            listener(clone(revision));
-          } catch {
-            // A broken subscriber must never affect durable state.
-          }
-        }
+        this.notifyRevision(revision);
       }
     }
     return delivered;
@@ -672,6 +682,33 @@ export class PlatformStore {
     throw new PlatformStoreError(`Outbox event ${event.id} already exists`);
   }
 
+  getOutbox(id: string): OutboxEvent | undefined {
+    const row = this.db
+      .prepare(
+        "SELECT body, applied_at, rejected_at, rejection_reason, attempts, last_error FROM outbox WHERE id = ?",
+      )
+      .get(id) as
+      | {
+          body: string;
+          applied_at: string | null;
+          rejected_at: string | null;
+          rejection_reason: string | null;
+          attempts: number;
+          last_error: string | null;
+        }
+      | undefined;
+    if (!row) return undefined;
+    const event = parseRow<OutboxEvent>(row);
+    return {
+      ...clone(event),
+      appliedAt: row.applied_at ?? undefined,
+      rejectedAt: row.rejected_at ?? undefined,
+      rejectionReason: row.rejection_reason,
+      attempts: Number(row.attempts ?? 0),
+      lastError: row.last_error,
+    };
+  }
+
   pendingOutbox(): OutboxEvent[] {
     const rows = this.db
       .prepare(
@@ -860,7 +897,10 @@ export class PlatformStore {
       decisions: read("decisions"),
       revisions: read("feed_revisions"),
       receipts: read("receipts"),
-      pendingOutbox: read("outbox", "WHERE applied_at IS NULL"),
+      pendingOutbox: read(
+        "outbox",
+        "WHERE applied_at IS NULL AND rejected_at IS NULL",
+      ),
     };
   }
 
