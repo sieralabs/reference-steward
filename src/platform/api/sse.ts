@@ -68,7 +68,6 @@ export class RevisionBroadcaster {
       connection: "keep-alive",
       "x-accel-buffering": "no",
     });
-    response.write("retry: 2000\n\n");
     const client: SseClient = {
       filter,
       request,
@@ -81,8 +80,15 @@ export class RevisionBroadcaster {
     };
     this.clients.add(client);
 
+    try {
+      if (!response.write("retry: 2000\n\n")) this.waitForDrain(client);
+    } catch {
+      this.remove(client);
+      return false;
+    }
+
     for (const revision of snapshot) {
-      this.enqueue(client, revision);
+      this.enqueue(client, revision, true);
       this.drain(client);
       if (!this.clients.has(client)) break;
     }
@@ -105,11 +111,15 @@ export class RevisionBroadcaster {
     }
   }
 
-  private enqueue(client: SseClient, revision: FeedRevision): void {
+  private enqueue(
+    client: SseClient,
+    revision: FeedRevision,
+    snapshot = false,
+  ): void {
     const cursor = client.cursor.get(revision.policyId) ?? 0;
     if (revision.revision <= cursor) return;
-    if (client.queue.length >= SSE_MAX_PENDING_REVISIONS) {
-      this.remove(client);
+    if (!snapshot && client.queue.length >= SSE_MAX_PENDING_REVISIONS) {
+      this.remove(client, true);
       return;
     }
     client.cursor.set(revision.policyId, revision.revision);
@@ -167,6 +177,7 @@ export class RevisionBroadcaster {
 
   private heartbeat(): void {
     for (const client of [...this.clients]) {
+      if (client.blocked) continue;
       if (client.response.writableEnded || client.response.destroyed) {
         this.remove(client);
         continue;
@@ -180,10 +191,11 @@ export class RevisionBroadcaster {
     }
   }
 
-  private remove(client: SseClient): void {
+  private remove(client: SseClient, destroy = false): void {
     if (!this.clients.delete(client)) return;
     try {
-      client.response.end();
+      if (destroy) client.response.destroy();
+      else client.response.end();
     } catch {
       // The socket may already be gone.
     }
