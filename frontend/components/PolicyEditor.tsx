@@ -162,9 +162,13 @@ export function PolicyEditor({
     }
     setSaving(true);
     try {
-      await feedClient.savePolicy(value, signature.trim(), mode);
+      const persisted = await feedClient.savePolicy(
+        value,
+        signature.trim(),
+        mode,
+      );
       if (generation !== saveGeneration.current) return;
-      onPersisted(String(value.id));
+      onPersisted(persisted.id);
       if (!mountedRef.current) return;
       setMessage("The API accepted the signed policy version.");
       onSaved();
