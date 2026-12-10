@@ -151,17 +151,23 @@ export async function startRuntime(
     const ledger = new DurableRateLedger(store, {
       cap: envInteger(env, "COINGECKO_RATE_CAP", 200_000),
     });
-    const client = new CoinGeckoClient({
-      apiKey: providerKey,
-      baseUrl: envString(
-        env,
-        "COINGECKO_API_BASE_URL",
-        "https://pro-api.coingecko.com/api/v3",
-      ),
-      ledger,
-      retries: envInteger(env, "COINGECKO_RETRIES", 3),
-      backoffMs: envInteger(env, "COINGECKO_BACKOFF_MS", 250),
-    });
+    let client: CoinGeckoClient;
+    try {
+      client = new CoinGeckoClient({
+        apiKey: providerKey,
+        baseUrl: envString(
+          env,
+          "COINGECKO_API_BASE_URL",
+          "https://pro-api.coingecko.com/api/v3",
+        ),
+        ledger,
+        retries: envInteger(env, "COINGECKO_RETRIES", 3),
+        backoffMs: envInteger(env, "COINGECKO_BACKOFF_MS", 250),
+      });
+    } catch (error) {
+      store.close();
+      throw error;
+    }
     ingestion = new ProviderIngestion({
       store,
       outbox,

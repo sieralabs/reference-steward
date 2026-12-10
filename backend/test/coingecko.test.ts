@@ -484,7 +484,14 @@ test("keyed requests require HTTPS and disable redirects", async () => {
 });
 
 test("keyed requests reject base URL queries and fragments", () => {
-  for (const suffix of ["?key=leak", "#fragment", "?key=leak#fragment"]) {
+  for (const suffix of [
+    "?key=leak",
+    "#fragment",
+    "?key=leak#fragment",
+    "?",
+    "#",
+    "?#",
+  ]) {
     assert.throws(
       () =>
         new CoinGeckoClient({

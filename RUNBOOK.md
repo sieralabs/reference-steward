@@ -34,7 +34,7 @@ For a manual lifecycle check, use `POST /admin/cycle` with `Authorization: Beare
 
 ## Demo seed
 
-`SEED_DEMO=1 pnpm start` creates the three manifest policies (`ubf-a-sol`, `ubf-b-sol`, `wsol-usdc`) and one unavailable bootstrap revision per policy when no revision exists. Seeding is idempotent for the same signer and never overwrites a retained operator version. Do not enable the demo seed in a production service that accepts real operator policies.
+`SEED_DEMO=1 STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm dev` creates the three manifest policies (`ubf-a-sol`, `ubf-b-sol`, `wsol-usdc`) and one unavailable bootstrap revision per policy when no revision exists. Seeding is idempotent for the same signer and never overwrites a retained operator version. Do not enable the demo seed in a production service that accepts real operator policies.
 
 ## Provider ingestion
 

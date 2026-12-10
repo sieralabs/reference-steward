@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
 import { envInteger } from "../../src/runtime/env";
+import { PlatformStore } from "../../src/platform/db/store";
 
 describe("runtime server", () => {
   it("uses the fallback for blank numeric environment values", () => {
@@ -24,6 +25,34 @@ describe("runtime server", () => {
       }),
       /SEED_DEMO must be disabled in production/,
     );
+  });
+
+  it("closes SQLite when provider construction fails before listen", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "steward-runtime-provider-"));
+    const databasePath = join(dir, "runtime.sqlite");
+    try {
+      await assert.rejects(
+        startRuntime({
+          env: {
+            NODE_ENV: "test",
+            NEXT_DISABLED: "1",
+            COINGECKO_API_KEY: "test-key",
+            COINGECKO_API_BASE_URL: "https://cg.test/api?",
+            STEWARD_INGESTION_POLICY_IDS: "wsol-usdc",
+            STEWARD_INGESTION_POLICY_SIGNERS: "wsol-usdc=fixture-signer",
+            STEWARD_DB_PATH: databasePath,
+          },
+          frontend: false,
+          loadEnv: false,
+        }),
+        /query or fragment/,
+      );
+      const reopened = new PlatformStore({ path: databasePath });
+      assert.equal(reopened.isClosed, false);
+      reopened.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("opens SQLite, seeds only with SEED_DEMO, and shuts down cleanly", async () => {
