@@ -49,6 +49,17 @@ export function envInteger(
     : fallback;
 }
 
+export function envIntegerWithUnsetFallback(
+  env: NodeJS.ProcessEnv,
+  key: string,
+  fallback: number,
+  explicitFallback: number,
+): number {
+  return env[key] === undefined
+    ? fallback
+    : envInteger(env, key, explicitFallback);
+}
+
 export function envString(
   env: NodeJS.ProcessEnv,
   key: string,

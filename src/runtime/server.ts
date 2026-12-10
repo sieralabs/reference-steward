@@ -12,7 +12,13 @@ import { PlatformStore, resolveDatabasePath } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
 import { StewardScheduler } from "../platform/scheduler/service";
-import { envFlag, envInteger, envString, loadEnvFile } from "./env";
+import {
+  envFlag,
+  envInteger,
+  envIntegerWithUnsetFallback,
+  envString,
+  loadEnvFile,
+} from "./env";
 import { ProviderIngestion } from "./ingestion";
 import { createBackendPolicyEngine } from "./policy-engine";
 import { seedDemoPolicies } from "./seed";
@@ -149,7 +155,7 @@ export async function startRuntime(
   let ingestion: ProviderIngestion | undefined;
   if (providerEnabled && providerKey && admissionConfigured) {
     const ledger = new DurableRateLedger(store, {
-      cap: envInteger(env, "COINGECKO_RATE_CAP", 200_000),
+      cap: envIntegerWithUnsetFallback(env, "COINGECKO_RATE_CAP", 200_000, 0),
     });
     let client: CoinGeckoClient;
     try {
@@ -241,7 +247,12 @@ export async function startRuntime(
   const address = server.address() as AddressInfo;
   const actualPort = address.port;
   const scheduler = new StewardScheduler({
-    intervalMs: envInteger(env, "OUTBOX_DRAIN_INTERVAL_MS", 15_000),
+    intervalMs: envIntegerWithUnsetFallback(
+      env,
+      "OUTBOX_DRAIN_INTERVAL_MS",
+      15_000,
+      0,
+    ),
     evaluate: () => {
       const drained = outbox.drain();
       if (drained.errors.length) {

@@ -3,13 +3,38 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
-import { envInteger } from "../../src/runtime/env";
+import { envInteger, envIntegerWithUnsetFallback } from "../../src/runtime/env";
 import { PlatformStore } from "../../src/platform/db/store";
 
 describe("runtime server", () => {
   it("uses the fallback for blank numeric environment values", () => {
     assert.equal(envInteger({ NODE_ENV: "test", VALUE: "" }, "VALUE", 7), 7);
     assert.equal(envInteger({ NODE_ENV: "test", VALUE: "   " }, "VALUE", 7), 7);
+  });
+
+  it("treats blank explicit runtime values as disabled or invalid", () => {
+    assert.equal(
+      envIntegerWithUnsetFallback(
+        { NODE_ENV: "test", VALUE: "" },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      0,
+    );
+    assert.equal(
+      envIntegerWithUnsetFallback(
+        { NODE_ENV: "test", VALUE: "   " },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      0,
+    );
+    assert.equal(
+      envIntegerWithUnsetFallback({ NODE_ENV: "test" }, "VALUE", 15_000, 0),
+      15_000,
+    );
   });
 
   it("rejects demo seeding in production", async () => {
@@ -30,6 +55,12 @@ describe("runtime server", () => {
   it("closes SQLite when provider construction fails before listen", async () => {
     const dir = mkdtempSync(join(tmpdir(), "steward-runtime-provider-"));
     const databasePath = join(dir, "runtime.sqlite");
+    const originalClose = PlatformStore.prototype.close;
+    let closedStore: PlatformStore | undefined;
+    PlatformStore.prototype.close = function closeWithSpy(this: PlatformStore) {
+      closedStore = this;
+      originalClose.call(this);
+    };
     try {
       await assert.rejects(
         startRuntime({
@@ -47,10 +78,10 @@ describe("runtime server", () => {
         }),
         /query or fragment/,
       );
-      const reopened = new PlatformStore({ path: databasePath });
-      assert.equal(reopened.isClosed, false);
-      reopened.close();
+      assert.ok(closedStore);
+      assert.equal(closedStore.isClosed, true);
     } finally {
+      PlatformStore.prototype.close = originalClose;
       rmSync(dir, { recursive: true, force: true });
     }
   });

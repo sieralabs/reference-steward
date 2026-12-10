@@ -48,7 +48,7 @@ If the budget is exhausted, provider errors repeat, candles are incomplete, obse
 2. Stop the service with `SIGTERM` and wait for graceful shutdown.
 3. Start the same command with the same database path.
 4. Confirm the latest revision number, status, evidence hash, and receipt id are unchanged, and that history has no duplicate decision.
-5. Run `pnpm exec tsx src/cli/steward.ts verify` against the store to replay all stored bundles.
+5. Run `STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm exec tsx src/cli/steward.ts verify` against the store to replay all stored bundles.
 
 The transactional outbox makes application idempotent across restarts. A lower revision after restart indicates a database-path mistake, not a valid rollback.
 
