@@ -217,7 +217,7 @@ export function usePolicyRegistry() {
         ),
       );
     } catch (error) {
-      if (!mounted.current || loadId !== loadSequence.current) return;
+      if (!mounted.current || loadId < latestAppliedLoad.current) return;
       setState((current) => ({
         ...current,
         loading: false,
