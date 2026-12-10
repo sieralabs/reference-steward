@@ -262,6 +262,27 @@ describe("steward CLI runtime", () => {
     assert.equal(report.checked, 0);
   });
 
+  it("reuses the captured receipt snapshot during verification", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const receipt = fixtureReceipt();
+    store.putReceipt(receipt);
+    let snapshot: readonly Receipt[] | undefined;
+    const report = checkStore(
+      store,
+      {
+        replay: (_bundleId, receiptSnapshot) => {
+          snapshot = receiptSnapshot;
+          return matchResult();
+        },
+      },
+      "fixture",
+    );
+
+    assert.equal(report.checked, 1);
+    assert.equal(snapshot?.length, 1);
+    assert.equal(snapshot?.[0]?.id, receipt.id);
+  });
+
   it("replays from the persisted pre-evaluation state instead of the decision", () => {
     const runtimeState = {
       status: "unavailable" as const,

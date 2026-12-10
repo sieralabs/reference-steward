@@ -155,6 +155,9 @@ export const recordedDecisionEvaluator: DecisionEvaluator = (
     observationIds: [...decision.observationIds],
     policyVersion: policy.version,
     priceUsd: decision.priceUsd,
+    ...(decision.signature !== undefined
+      ? { signature: decision.signature }
+      : {}),
   };
 };
 
@@ -206,6 +209,9 @@ export function backendReplayEvaluator(
       ? { activePoolAddress: result.activePoolAddress }
       : {}),
     priceUsd: result.priceUsd ?? null,
+    ...(recorded?.signature !== undefined
+      ? { signature: recorded.signature }
+      : {}),
   };
 }
 
@@ -419,7 +425,7 @@ export function checkStore(
 ): CliCheckReport {
   const receipts = store.listReceipts();
   const results = receipts.map((receipt) =>
-    replay.replay(receipt.evidenceBundleId),
+    replay.replay(receipt.evidenceBundleId, receipts),
   );
   const failures = results
     .filter((result) => !result.ok)
@@ -499,7 +505,9 @@ async function runLiveCycle(
       "STEWARD_INGESTION_POLICY_IDS and matching STEWARD_INGESTION_POLICY_SIGNERS bindings are required for a live check",
     );
   }
-  const outbox = new OutboxService(store);
+  const outbox = new OutboxService(store, {
+    livePolicyAdmitted: (policyId) => admittedPolicyIds.includes(policyId),
+  });
   const ledger = new DurableRateLedger(store, {
     cap: Number(env.COINGECKO_RATE_CAP ?? 200_000),
   });
