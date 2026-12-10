@@ -1,0 +1,119 @@
+=== format:check ===
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+=== fixture:guard ===
+$ tsx scripts/fixture-only-guard.ts
+Fixture-only guard passed for 23 files.
+=== typecheck ===
+$ tsc --noEmit
+=== test ===
+$ vitest run
+[33mThe CJS build of Vite's Node API is deprecated. See https://vite.dev/guide/troubleshooting.html#vite-cjs-node-api-deprecated for more details.[39m
+
+ RUN  v2.1.9 /home/ubuntu/work/reference-steward
+
+ ✓ tests/platform/solana-memo.test.ts (19 tests) 23ms
+ ✓ tests/platform/persistence.test.ts (8 tests) 79ms
+ ✓ tests/platform/replay.test.ts (17 tests) 79ms
+ ✓ tests/platform/ingestion.test.ts (11 tests) 60ms
+ ✓ tests/platform/api.test.ts (6 tests) 284ms
+ ✓ tests/platform/sdk.test.ts (13 tests) 9ms
+ ✓ tests/platform/replay-cli.test.ts (13 tests) 79ms
+ ✓ tests/platform/outbox.test.ts (7 tests) 46ms
+ ✓ tests/platform/api-signature.test.ts (7 tests) 326ms
+ ✓ tests/platform/api-sse.test.ts (3 tests) 329ms
+ ✓ tests/platform/api-engine.test.ts (1 test) 148ms
+ ✓ tests/adversarial/feed-safety.test.ts (6 tests) 6ms
+ ✓ tests/platform/api-runtime.test.ts (2 tests) 134ms
+ ✓ tests/platform/outbox-restart.test.ts (1 test) 33ms
+ ✓ tests/platform/platform.test.ts (2 tests) 13ms
+ ✓ tests/platform/platform-flow.test.ts (1 test) 17ms
+
+ Test Files  16 passed (16)
+      Tests  117 passed (117)
+   Start at  22:31:22
+   Duration  1.96s (transform 956ms, setup 0ms, collect 2.12s, tests 1.66s, environment 4ms, prepare 1.57s)
+
+=== replay:check ===
+$ tsx scripts/replay-check.ts
+{
+  "deterministic": true,
+  "mode": "fixture",
+  "checked": 1,
+  "failures": [],
+  "bundles": [
+    {
+      "bundleId": "fixture-bundle-1",
+      "status": "match",
+      "evidenceHash": "d75de926a7b57a283fd284ff6b5d642eb8310bafde9fe248b349f950afa4ed20"
+    }
+  ]
+}
+=== build ===
+$ tsx src/runtime/build.ts
+Scope: 4 of 5 workspace projects
+backend build$ tsc -p tsconfig.json --outDir dist --declaration false
+frontend build$ next build
+packages/sdk build$ tsc --outDir dist --declaration false
+src build$ tsc --outDir dist --declaration false
+frontend build: ▲ Next.js 16.5.1 (Turbopack)
+frontend build: ✓ Running next.config.ts took 157ms
+frontend build: - Experiments (use with caution):
+frontend build:   ⨯ agentUpgrade
+frontend build:   Creating an optimized production build ...
+frontend build: ✓ Compiled successfully in 637ms
+frontend build:   Running TypeScript ...
+backend build: Done
+packages/sdk build: Done
+frontend build:   Finished TypeScript in 3.1s ...
+src build: Done
+frontend build:   Collecting page data using 5 workers ...
+frontend build:   Generating static pages using 5 workers (0/3) ...
+frontend build: ✓ Generating static pages using 5 workers (3/3) in 213ms
+frontend build:   Finalizing page optimization ...
+frontend build: Route (app)
+frontend build: ┌ ○ /
+frontend build: ├ ○ /_not-found
+frontend build: └ ƒ /embed/[policyId]
+frontend build: ○  (Static)   prerendered as static content
+frontend build: ƒ  (Dynamic)  server-rendered on demand
+frontend build: Done
+=== test:e2e ===
+$ pnpm build && playwright test
+$ tsx src/runtime/build.ts
+Scope: 4 of 5 workspace projects
+backend build$ tsc -p tsconfig.json --outDir dist --declaration false
+frontend build$ next build
+packages/sdk build$ tsc --outDir dist --declaration false
+src build$ tsc --outDir dist --declaration false
+frontend build: ▲ Next.js 16.5.1 (Turbopack)
+frontend build: ✓ Running next.config.ts took 107ms
+frontend build: - Experiments (use with caution):
+frontend build:   ⨯ agentUpgrade
+frontend build:   Creating an optimized production build ...
+frontend build: ✓ Compiled successfully in 284ms
+frontend build:   Running TypeScript ...
+backend build: Done
+frontend build:   Finished TypeScript in 2.7s ...
+frontend build:   Collecting page data using 5 workers ...
+frontend build:   Generating static pages using 5 workers (0/3) ...
+frontend build: ✓ Generating static pages using 5 workers (3/3) in 286ms
+frontend build:   Finalizing page optimization ...
+frontend build: Route (app)
+frontend build: ┌ ○ /
+frontend build: ├ ○ /_not-found
+frontend build: └ ƒ /embed/[policyId]
+frontend build: ○  (Static)   prerendered as static content
+frontend build: ƒ  (Dynamic)  server-rendered on demand
+packages/sdk build: Done
+src build: Done
+frontend build: Done
+[WebServer] $ NODE_ENV=production tsx src/runtime/server.ts
+
+Running 2 tests using 1 worker
+
+  ✓  1 [chromium] › tests/e2e/product-lifecycle.spec.ts:128:1 › product API persists a real signed-policy lifecycle through SQLite and SSE (704ms)
+  ✓  2 [chromium] › tests/e2e/product-lifecycle.spec.ts:295:1 › wallet card, console embed, and iframe share the same monotonic revision (816ms)
+
+  2 passed (5.6s)

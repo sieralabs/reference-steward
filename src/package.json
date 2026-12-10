@@ -1,0 +1,11 @@
+{
+  "name": "@reference-steward/platform",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "tsc --outDir dist --declaration false"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "name": "@reference-steward/backend",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "build": "tsc -p tsconfig.json --outDir dist --declaration false",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  }
+}

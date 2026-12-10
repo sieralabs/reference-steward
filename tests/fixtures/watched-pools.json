@@ -1,0 +1,57 @@
+{
+  "fixtureVersion": 1,
+  "source": "geckoterminal-public-api",
+  "capturedAt": "2026-12-09T17:37:00.000Z",
+  "network": "solana",
+  "pools": [
+    {
+      "poolAddress": "J7A6wcRiXyA2CDmL9M4xV4NCyARwUuPtWnVGNaToJyZh",
+      "dex": "pumpswap",
+      "baseMint": "DCBmg7rht4Nq97Hk9MLwQojaNxBqMN5VP5unYjFapump",
+      "quoteMint": "So11111111111111111111111111111111111111112",
+      "symbol": "UBF",
+      "role": "same-symbol-different-mint"
+    },
+    {
+      "poolAddress": "6AwiVfbCrPLjSwGeFm4ACRbbHAf1nbXNVTssbk6yChFk",
+      "dex": "pumpswap",
+      "baseMint": "GqnGXHfVyQWvCSEmqzAEMyHe8XdPmYJzNMxCYcqFpump",
+      "quoteMint": "So11111111111111111111111111111111111111112",
+      "symbol": "UBF",
+      "role": "same-symbol-different-mint"
+    },
+    {
+      "poolAddress": "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44E",
+      "dex": "orca",
+      "baseMint": "So11111111111111111111111111111111111111112",
+      "quoteMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "symbol": "wSOL/USDC",
+      "role": "same-mint-failover"
+    },
+    {
+      "poolAddress": "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv",
+      "dex": "raydium-clmm",
+      "baseMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "quoteMint": "So11111111111111111111111111111111111111112",
+      "symbol": "wSOL/USDC",
+      "role": "same-mint-failover-reversed"
+    }
+  ],
+  "observations": {
+    "freshComplete": {
+      "fetchedAt": "2026-12-09T16:00:00.000Z",
+      "tradeAt": "2026-12-09T15:59:30.000Z",
+      "candleComplete": true
+    },
+    "stale": {
+      "fetchedAt": "2026-12-08T16:00:00.000Z",
+      "tradeAt": "2026-12-08T15:59:30.000Z",
+      "candleComplete": true
+    },
+    "incompleteCandle": {
+      "fetchedAt": "2026-12-09T16:00:00.000Z",
+      "tradeAt": "2026-12-09T15:59:30.000Z",
+      "candleComplete": false
+    }
+  }
+}

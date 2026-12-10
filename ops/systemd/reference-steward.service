@@ -1,0 +1,33 @@
+[Unit]
+Description=Reference Steward market-data feed service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=reference-steward
+Group=reference-steward
+WorkingDirectory=/opt/reference-steward
+EnvironmentFile=/opt/reference-steward/.env
+Environment=NODE_ENV=production
+Environment=HOST=0.0.0.0
+Environment=PORT=3012
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/reference-steward/node_modules/.bin/tsx /opt/reference-steward/src/runtime/server.ts
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=-/opt/reference-steward/data -/opt/reference-steward/frontend/.next/cache
+
+[Install]
+WantedBy=multi-user.target
