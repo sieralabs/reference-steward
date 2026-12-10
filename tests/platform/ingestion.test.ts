@@ -110,12 +110,14 @@ class FakeProvider implements CoinGeckoProvider {
   metadataError: Error | null = null;
   trades: ProviderTradePage = tradePayload();
   candles: Candle[] = [candle()];
+  poolsAddresses: string[][] = [];
   poolsCalls = 0;
   tradeCalls = 0;
   ohlcvCalls = 0;
 
-  async getPools(): Promise<unknown> {
+  async getPools(addresses: readonly string[]): Promise<unknown> {
     this.poolsCalls += 1;
+    this.poolsAddresses.push([...addresses]);
     if (this.metadataError) throw this.metadataError;
     return this.metadata;
   }
@@ -133,9 +135,10 @@ class FakeProvider implements CoinGeckoProvider {
 
 function setup(
   options: Partial<ConstructorParameters<typeof ProviderIngestion>[0]> = {},
+  initialPolicy: Policy = policy(),
 ) {
   const store = new PlatformStore({ path: ":memory:" });
-  store.putPolicy(policy());
+  store.putPolicy(initialPolicy);
   const outbox = new OutboxService(store);
   const provider = new FakeProvider();
   const ingestion = new ProviderIngestion({
@@ -299,6 +302,31 @@ describe("CoinGecko ingestion", () => {
       store.listOutbox()[0]?.bundle.metadataDeadlineAt,
       new Date(Date.parse(NOW) + 5 * 60_000).toISOString(),
     );
+  });
+
+  it("keeps non-admitted policies out of provider capacity", async () => {
+    const { store, provider, ingestion } = setup(
+      {
+        admittedPolicyIds: ["wsol-usdc"],
+      },
+      policy({ approvedPoolAddresses: [PRIMARY] }),
+    );
+    store.putPolicy(
+      policy({
+        id: "unadmitted-policy",
+        approvedPoolAddresses: [FALLBACK],
+      }),
+    );
+
+    await ingestion.refreshMetadata();
+    await ingestion.runEvidenceCycle();
+
+    assert.deepEqual(provider.poolsAddresses, [[PRIMARY]]);
+    assert.equal(provider.tradeCalls, 1);
+    assert.equal(provider.ohlcvCalls, 1);
+    assert.equal(store.listObservations("wsol-usdc").length, 1);
+    assert.equal(store.listObservations("unadmitted-policy").length, 0);
+    assert.equal(store.currentRevision("unadmitted-policy"), undefined);
   });
 
   it("timestamps each metadata batch when its response arrives", async () => {

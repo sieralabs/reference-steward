@@ -100,8 +100,16 @@ export async function startRuntime(
   const providerKey = env.COINGECKO_API_KEY?.trim();
   const providerEnabled =
     Boolean(providerKey) && !envFlag(env, "PROVIDER_NETWORK_DISABLED");
+  const configuredIngestionPolicyIds = env.STEWARD_INGESTION_POLICY_IDS?.split(
+    ",",
+  )
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const ingestionPolicyIds =
+    configuredIngestionPolicyIds ??
+    (seedDemo ? store.listPolicies().map((policy) => policy.id) : []);
   let ingestion: ProviderIngestion | undefined;
-  if (providerEnabled && providerKey) {
+  if (providerEnabled && providerKey && ingestionPolicyIds.length > 0) {
     const ledger = new DurableRateLedger(store, {
       cap: envInteger(env, "COINGECKO_RATE_CAP", 200_000),
     });
@@ -126,10 +134,15 @@ export async function startRuntime(
       metadataIntervalMs: envInteger(env, "POOL_METADATA_INTERVAL_MS", 60_000),
       evidenceIntervalMs: envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000),
       policiesPerCycle: envInteger(env, "EVIDENCE_POLICY_LIMIT", 3),
+      admittedPolicyIds: ingestionPolicyIds,
       ohlcvLimit: envInteger(env, "OHLCV_LIMIT", 100),
     });
   } else {
-    logger.info("provider ingestion disabled (no COINGECKO_API_KEY)");
+    logger.info(
+      providerEnabled && providerKey
+        ? "provider ingestion disabled (no admitted policy IDs)"
+        : "provider ingestion disabled (no COINGECKO_API_KEY)",
+    );
   }
 
   let nextApp: NextLikeServer | undefined;

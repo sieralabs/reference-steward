@@ -65,6 +65,8 @@ export interface ProviderIngestionOptions {
   metadataMaxAgeMs?: number;
   evidenceIntervalMs?: number;
   policiesPerCycle?: number;
+  /** Policy IDs admitted by the service operator to consume provider capacity. */
+  admittedPolicyIds?: readonly string[];
   ohlcvTimeframe?: "day" | "hour" | "minute";
   ohlcvAggregate?: number;
   ohlcvLimit?: number;
@@ -359,6 +361,7 @@ export class ProviderIngestion {
   private readonly metadataScheduler: StewardScheduler;
   private readonly evidenceScheduler: StewardScheduler;
   private readonly policiesPerCycle: number;
+  private readonly admittedPolicyIds?: ReadonlySet<string>;
   private readonly metadataMaxAgeMs: number;
   private readonly ohlcvTimeframe: "day" | "hour" | "minute";
   private readonly ohlcvAggregate: number;
@@ -385,6 +388,9 @@ export class ProviderIngestion {
     this.ledger = options.ledger;
     this.logger = options.logger ?? DEFAULT_LOGGER;
     this.policiesPerCycle = Math.max(1, options.policiesPerCycle ?? 3);
+    this.admittedPolicyIds = options.admittedPolicyIds
+      ? new Set(options.admittedPolicyIds)
+      : undefined;
     this.metadataMaxAgeMs = Math.max(
       1,
       options.metadataMaxAgeMs ?? DEFAULT_METADATA_MAX_AGE_MS,
@@ -470,9 +476,9 @@ export class ProviderIngestion {
   private async doRefreshMetadata(): Promise<void> {
     const addresses = [
       ...new Set(
-        this.store
-          .listPolicies()
-          .flatMap((policy) => policy.approvedPoolAddresses),
+        this.admittedPolicies().flatMap(
+          (policy) => policy.approvedPoolAddresses,
+        ),
       ),
     ].sort();
     if (!addresses.length) {
@@ -506,7 +512,7 @@ export class ProviderIngestion {
         this.recordError("metadata", error);
       }
     }
-    const policies = this.store.listPolicies();
+    const policies = this.admittedPolicies();
     if (!policies.length) {
       this.lastEvidenceAt = this.now().toISOString();
       this.lastDecisions = 0;
@@ -663,6 +669,12 @@ export class ProviderIngestion {
     }
     this.policyCursor = (this.policyCursor + count) % ordered.length;
     return selected;
+  }
+
+  private admittedPolicies(): Policy[] {
+    const policies = this.store.listPolicies();
+    if (!this.admittedPolicyIds) return policies;
+    return policies.filter((policy) => this.admittedPolicyIds?.has(policy.id));
   }
 
   private selectPools(

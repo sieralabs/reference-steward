@@ -6,6 +6,8 @@ export type SseFilter = string | "*";
 
 export const SSE_MAX_PENDING_REVISIONS = 256;
 export const SSE_MAX_CLIENTS = 256;
+export const SSE_MAX_WILDCARD_CLIENTS = 64;
+export const SSE_MAX_POLICY_CLIENTS = 192;
 
 interface SseClient {
   filter: SseFilter;
@@ -31,6 +33,8 @@ export class RevisionBroadcaster {
   constructor(
     private readonly heartbeatMs = 20_000,
     private readonly maxClients = SSE_MAX_CLIENTS,
+    private readonly maxWildcardClients = SSE_MAX_WILDCARD_CLIENTS,
+    private readonly maxPolicyClients = SSE_MAX_POLICY_CLIENTS,
   ) {
     this.heartbeatTimer = setInterval(() => this.heartbeat(), this.heartbeatMs);
     this.heartbeatTimer.unref?.();
@@ -46,7 +50,17 @@ export class RevisionBroadcaster {
     response: ServerResponse,
     initial: readonly FeedRevision[] = [],
   ): boolean {
-    if (this.clients.size >= this.maxClients) return false;
+    const wildcardClients = [...this.clients].filter(
+      (client) => client.filter === "*",
+    ).length;
+    const policyClients = this.clients.size - wildcardClients;
+    if (
+      this.clients.size >= this.maxClients ||
+      (filter === "*"
+        ? wildcardClients >= this.maxWildcardClients
+        : policyClients >= this.maxPolicyClients)
+    )
+      return false;
     response.writeHead(200, {
       "content-type": "text/event-stream; charset=utf-8",
       "cache-control": "no-cache, no-transform",

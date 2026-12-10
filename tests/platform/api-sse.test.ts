@@ -375,6 +375,60 @@ describe("SSE revision ordering", () => {
     broadcaster.close();
   });
 
+  it("reserves admission capacity for both wildcard and policy streams", () => {
+    class ReservedRequest extends EventEmitter {}
+
+    class ReservedResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      writeHead(): void {}
+      flushHeaders(): void {}
+      write(): boolean {
+        return true;
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000, 2, 1, 1);
+    const wildcardRequest = new ReservedRequest();
+    const wildcardResponse = new ReservedResponse();
+    const policyRequest = new ReservedRequest();
+    const policyResponse = new ReservedResponse();
+
+    assert.equal(
+      broadcaster.add("*", wildcardRequest as never, wildcardResponse as never),
+      true,
+    );
+    assert.equal(
+      broadcaster.add(
+        "wsol-usdc",
+        policyRequest as never,
+        policyResponse as never,
+      ),
+      true,
+    );
+    assert.equal(
+      broadcaster.add(
+        "another-policy",
+        new ReservedRequest() as never,
+        new ReservedResponse() as never,
+      ),
+      false,
+    );
+    assert.equal(
+      broadcaster.add(
+        "*",
+        new ReservedRequest() as never,
+        new ReservedResponse() as never,
+      ),
+      false,
+    );
+    assert.equal(broadcaster.clientCount, 2);
+    broadcaster.close();
+  });
+
   it("disconnects a slow wildcard client before its revision queue grows unbounded", () => {
     class SlowRequest extends EventEmitter {}
 
