@@ -496,6 +496,7 @@ describe("SSE revision ordering", () => {
     class SlowResponse extends EventEmitter {
       writableEnded = false;
       destroyed = false;
+      destroyCalls = 0;
       readonly chunks: string[] = [];
       writeHead(): void {}
       flushHeaders(): void {}
@@ -505,6 +506,10 @@ describe("SSE revision ordering", () => {
       }
       end(): void {
         this.writableEnded = true;
+      }
+      destroy(): void {
+        this.destroyCalls++;
+        this.destroyed = true;
       }
     }
 
@@ -521,11 +526,60 @@ describe("SSE revision ordering", () => {
     }
 
     assert.equal(broadcaster.clientCount, 0);
-    assert.equal(response.writableEnded, true);
+    assert.equal(response.destroyCalls, 1);
+    assert.equal(response.destroyed, true);
     assert.equal(
       response.chunks.filter((chunk) => chunk.includes("event: revision"))
         .length,
       1,
+    );
+    broadcaster.close();
+  });
+
+  it("resumes a backpressured initial snapshot after drain", () => {
+    class SnapshotRequest extends EventEmitter {}
+
+    class BackpressuredResponse extends EventEmitter {
+      writableEnded = false;
+      destroyed = false;
+      blocked = true;
+      readonly chunks: string[] = [];
+      writeHead(): void {}
+      flushHeaders(): void {}
+      write(chunk: string): boolean {
+        this.chunks.push(chunk);
+        if (this.blocked) {
+          this.blocked = false;
+          return false;
+        }
+        return true;
+      }
+      end(): void {
+        this.writableEnded = true;
+      }
+      destroy(): void {
+        this.destroyed = true;
+      }
+    }
+
+    const broadcaster = new RevisionBroadcaster(60_000);
+    const request = new SnapshotRequest();
+    const response = new BackpressuredResponse();
+    const initial = [revision(1), revision(2), revision(3)];
+
+    broadcaster.add("*", request as never, response as never, initial);
+    assert.equal(
+      response.chunks.filter((chunk) => chunk.includes("event: revision"))
+        .length,
+      0,
+    );
+
+    response.emit("drain");
+
+    assert.equal(
+      response.chunks.filter((chunk) => chunk.includes("event: revision"))
+        .length,
+      initial.length,
     );
     broadcaster.close();
   });
