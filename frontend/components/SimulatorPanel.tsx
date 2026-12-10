@@ -32,6 +32,7 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
   const [resultError, setResultError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
   const runGeneration = useRef(0);
+  const previousVersion = useRef(policy.version);
 
   useEffect(() => {
     runGeneration.current += 1;
@@ -44,6 +45,15 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
     // refreshes replace the policy object even when its identity is unchanged.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [policy.id]);
+
+  useEffect(() => {
+    if (previousVersion.current === policy.version) return;
+    previousVersion.current = policy.version;
+    runGeneration.current += 1;
+    setLoading(false);
+    setResult(null);
+    setResultError(null);
+  }, [policy.version]);
 
   const parseDraft = (): unknown | null => {
     try {

@@ -183,13 +183,17 @@ export function usePolicyRegistry() {
 
   const loadSequence = useRef(0);
   const latestAppliedLoad = useRef(0);
+  const latestReportedFailure = useRef(0);
+  const pendingLoads = useRef(new Set<number>());
 
   const load = useCallback(async () => {
     if (!mounted.current) return;
     const loadId = ++loadSequence.current;
+    pendingLoads.current.add(loadId);
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
       const policies = await feedClient.getPolicies();
+      pendingLoads.current.delete(loadId);
       if (!mounted.current || loadId < latestAppliedLoad.current) return;
       latestAppliedLoad.current = loadId;
       const generation = ++registryGeneration.current;
@@ -217,10 +221,19 @@ export function usePolicyRegistry() {
         ),
       );
     } catch (error) {
-      if (!mounted.current || loadId < latestAppliedLoad.current) return;
+      pendingLoads.current.delete(loadId);
+      if (
+        !mounted.current ||
+        loadId < latestAppliedLoad.current ||
+        loadId < latestReportedFailure.current
+      )
+        return;
+      latestReportedFailure.current = loadId;
       setState((current) => ({
         ...current,
-        loading: false,
+        loading: [...pendingLoads.current].some(
+          (pendingId) => pendingId > loadId,
+        ),
         error: toApiError(error, "Unable to load policies."),
       }));
     }
