@@ -376,9 +376,9 @@ describe("CoinGecko ingestion", () => {
 
     await ingestion.runEvidenceCycle();
 
-    const pending = store.listOutbox().find(
-      (event) => event.decision.policyId === "foreign-policy",
-    );
+    const pending = store
+      .listOutbox()
+      .find((event) => event.decision.policyId === "foreign-policy");
     assert.ok(pending);
     assert.equal(pending.appliedAt, undefined);
     assert.equal(pending.rejectedAt, undefined);
