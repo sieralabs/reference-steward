@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
 import { API_BASE_DESCRIPTION, feedClient } from "../lib/feed-client";
 import { formatTimestamp, short, usd } from "../lib/format";
@@ -355,8 +355,14 @@ export function ConsoleApp() {
   const [tab, setTab] = useState<Tab>("overview");
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [policyPersistence, setPolicyPersistence] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
   const [sseNonce, setSseNonce] = useState(0);
+  const stableFocusRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusAfterSave = useRef(false);
 
   const {
     policies,
@@ -404,6 +410,16 @@ export function ConsoleApp() {
     });
     return unsubscribe;
   }, [sseNonce, applyRevision]);
+
+  useEffect(() => {
+    if (!restoreFocusAfterSave.current || loading || editor) return;
+    restoreFocusAfterSave.current = false;
+    stableFocusRef.current?.focus();
+  }, [editor, loading]);
+
+  useEffect(() => {
+    if (editor) restoreFocusAfterSave.current = false;
+  }, [editor]);
 
   const retrySelected = useCallback(() => {
     if (!selectedId) return;
@@ -455,6 +471,7 @@ export function ConsoleApp() {
           <button
             type="button"
             className="outline-button"
+            ref={stableFocusRef}
             onClick={() => void refreshAll()}
             disabled={loading}
           >
@@ -565,17 +582,26 @@ export function ConsoleApp() {
             <State
               kind="empty"
               action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void refreshAll()}
-                >
-                  Check again
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setEditor({ mode: "create" })}
+                  >
+                    + New policy
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => void refreshAll()}
+                  >
+                    Check again
+                  </button>
+                </>
               }
             >
-              The API returned no signed policies. Create a policy through the
-              backend, then refresh.
+              The API returned no signed policies. Create a signed policy to
+              start the registry.
             </State>
           ) : (
             <>
@@ -769,9 +795,19 @@ export function ConsoleApp() {
                       </div>
                     </>
                   ) : tab === "simulator" ? (
-                    <SimulatorPanel policy={selectedPolicy} />
+                    <SimulatorPanel
+                      policy={selectedPolicy}
+                      invalidationKey={
+                        policyPersistence?.id === selectedPolicy.id
+                          ? policyPersistence.nonce
+                          : 0
+                      }
+                    />
                   ) : (
-                    <ReceiptPanel policy={selectedPolicy} />
+                    <ReceiptPanel
+                      key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}:${policyPersistence?.id === selectedPolicy.id ? policyPersistence.nonce : 0}`}
+                      policy={selectedPolicy}
+                    />
                   )}
                 </section>
               ) : (
@@ -795,10 +831,17 @@ export function ConsoleApp() {
         <PolicyEditor
           policy={editor.mode === "edit" ? editor.policy : null}
           onClose={() => setEditor(null)}
+          onPersisted={(policyId) => {
+            setPolicyPersistence((current) => ({
+              id: policyId,
+              nonce: (current?.nonce ?? 0) + 1,
+            }));
+            void refreshAll();
+          }}
           onSaved={() => {
             setEditor(null);
             setTab("overview");
-            void refreshAll();
+            restoreFocusAfterSave.current = true;
           }}
         />
       ) : null}

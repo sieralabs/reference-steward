@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, Lineage, Policy, Receipt } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { formatTimestamp, isAbsoluteHttpUrl, short } from "../lib/format";
@@ -41,30 +41,39 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [detailError, setDetailError] = useState<ApiError | null>(null);
+  const requestGeneration = useRef(0);
 
   const load = useCallback(async () => {
+    const generation = ++requestGeneration.current;
     setLoading(true);
     setError(null);
     setDetailError(null);
     try {
       const nextLineage = await feedClient.getLineage(policy.id);
+      if (generation !== requestGeneration.current) return;
       setLineage(nextLineage);
       setReceipt(nextLineage.receipt);
       if (nextLineage.receipt) {
         try {
-          setReceipt(await feedClient.getReceipt(nextLineage.receipt.id));
+          const nextReceipt = await feedClient.getReceipt(
+            nextLineage.receipt.id,
+          );
+          if (generation !== requestGeneration.current) return;
+          setReceipt(nextReceipt);
         } catch (cause) {
+          if (generation !== requestGeneration.current) return;
           setDetailError(
             toApiError(cause, "Receipt detail endpoint unavailable."),
           );
         }
       }
     } catch (cause) {
+      if (generation !== requestGeneration.current) return;
       setLineage(null);
       setReceipt(null);
       setError(toApiError(cause, "Lineage and receipt data are unavailable."));
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current) setLoading(false);
     }
   }, [policy.id]);
 
@@ -114,6 +123,14 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
           {detailError ? (
             <ErrorNote error={detailError} onRetry={() => void load()} />
           ) : null}
+          <button
+            type="button"
+            className="outline-button"
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            {loading ? "Refreshing receipt data…" : "Refresh receipt data"}
+          </button>
           <dl className="spec-list">
             <dt>Receipt</dt>
             <dd>
@@ -192,8 +209,9 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
             type="button"
             className="outline-button"
             onClick={() => void load()}
+            disabled={loading}
           >
-            Refresh receipt data
+            {loading ? "Refreshing receipt data…" : "Refresh receipt data"}
           </button>
           <Attribution note="No receipt is fabricated when the API has not returned one." />
         </>

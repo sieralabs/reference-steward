@@ -33,6 +33,21 @@ interface RegistryState {
   error: ApiError | null;
 }
 
+export function mergePolicySnapshot(
+  previous: Policy[],
+  incoming: Policy[],
+): Policy[] {
+  const previousById = new Map(previous.map((policy) => [policy.id, policy]));
+  return incoming.map((policy) => {
+    const previousPolicy = previousById.get(policy.id);
+    const previousVersion = previousPolicy?.version ?? -1;
+    const incomingVersion = policy.version ?? -1;
+    return previousPolicy && incomingVersion < previousVersion
+      ? previousPolicy
+      : policy;
+  });
+}
+
 const initialState: RegistryState = {
   policies: [],
   entries: {},
@@ -43,12 +58,29 @@ const initialState: RegistryState = {
 export function usePolicyRegistry() {
   const [state, setState] = useState<RegistryState>(initialState);
   const mounted = useRef(true);
+  const registryGeneration = useRef(0);
+  const policyGenerations = useRef(new Map<string, number>());
+  const historyGenerations = useRef(new Map<string, number>());
+  const policySnapshot = useRef<Policy[]>([]);
+
+  const nextPolicyGeneration = useCallback((policyId: string): number => {
+    const generation = (policyGenerations.current.get(policyId) ?? 0) + 1;
+    policyGenerations.current.set(policyId, generation);
+    return generation;
+  }, []);
+
+  const nextHistoryGeneration = useCallback((policyId: string): number => {
+    const generation = (historyGenerations.current.get(policyId) ?? 0) + 1;
+    historyGenerations.current.set(policyId, generation);
+    return generation;
+  }, []);
 
   const historyIsCurrent = useCallback(
     (policyId: string, history: { revisions: FeedRevision[] }): boolean => {
       if (history.revisions.length === 0) return true;
-      const latest = Math.max(
-        ...history.revisions.map((revision) => revision.revision),
+      const latest = history.revisions.reduce(
+        (maximum, revision) => Math.max(maximum, revision.revision),
+        Number.NEGATIVE_INFINITY,
       );
       const current = revisionStore(policyId).snapshot;
       return !current || latest >= current.revision;
@@ -72,7 +104,12 @@ export function usePolicyRegistry() {
   );
 
   const hydrateEntry = useCallback(
-    async (policyId: string) => {
+    async (
+      policyId: string,
+      policyGeneration: number,
+      currentRegistryGeneration: number,
+    ) => {
+      const historyGeneration = nextHistoryGeneration(policyId);
       updateEntry(policyId, {
         feedLoading: true,
         feedError: null,
@@ -86,7 +123,12 @@ export function usePolicyRegistry() {
         .getFeed(policyId)
         .then((value) => ({ status: "fulfilled" as const, value }))
         .catch((reason: unknown) => ({ status: "rejected" as const, reason }));
-      if (!mounted.current) return;
+      if (
+        !mounted.current ||
+        policyGenerations.current.get(policyId) !== policyGeneration ||
+        currentRegistryGeneration !== registryGeneration.current
+      )
+        return;
 
       if (feedResult.status === "fulfilled") {
         // A slower GET must never overwrite a newer revision that already
@@ -117,7 +159,12 @@ export function usePolicyRegistry() {
         .getHistory(policyId)
         .then((value) => ({ status: "fulfilled" as const, value }))
         .catch((reason: unknown) => ({ status: "rejected" as const, reason }));
-      if (!mounted.current) return;
+      if (
+        !mounted.current ||
+        policyGenerations.current.get(policyId) !== policyGeneration ||
+        currentRegistryGeneration !== registryGeneration.current
+      )
+        return;
 
       if (
         historyResult.status === "fulfilled" &&
@@ -129,7 +176,13 @@ export function usePolicyRegistry() {
           historyLoading: false,
           historyError: null,
         });
-      } else if (historyResult.status === "fulfilled") {
+        return;
+      }
+
+      if (historyGenerations.current.get(policyId) !== historyGeneration)
+        return;
+
+      if (historyResult.status === "fulfilled") {
         updateEntry(policyId, { historyLoading: false, historyError: null });
       } else {
         updateEntry(policyId, {
@@ -141,15 +194,30 @@ export function usePolicyRegistry() {
         });
       }
     },
-    [historyIsCurrent, updateEntry],
+    [historyIsCurrent, nextHistoryGeneration, updateEntry],
   );
+
+  const loadSequence = useRef(0);
+  const latestAppliedLoad = useRef(0);
+  const latestReportedFailure = useRef(0);
+  const pendingLoads = useRef(new Set<number>());
 
   const load = useCallback(async () => {
     if (!mounted.current) return;
+    const loadId = ++loadSequence.current;
+    pendingLoads.current.add(loadId);
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
-      const policies = await feedClient.getPolicies();
-      if (!mounted.current) return;
+      const loadedPolicies = await feedClient.getPolicies();
+      pendingLoads.current.delete(loadId);
+      if (!mounted.current || loadId < latestAppliedLoad.current) return;
+      latestAppliedLoad.current = loadId;
+      const policies = mergePolicySnapshot(
+        policySnapshot.current,
+        loadedPolicies,
+      );
+      policySnapshot.current = policies;
+      const generation = ++registryGeneration.current;
       const entries: Record<string, PolicyEntry> = {};
       for (const policy of policies) {
         entries[policy.id] = {
@@ -162,19 +230,35 @@ export function usePolicyRegistry() {
           historyError: null,
         };
       }
-      setState({ policies, entries, loading: false, error: null });
+      setState({
+        policies,
+        entries,
+        loading: false,
+        error: null,
+      });
       await Promise.allSettled(
-        policies.map((policy) => hydrateEntry(policy.id)),
+        policies.map((policy) =>
+          hydrateEntry(policy.id, nextPolicyGeneration(policy.id), generation),
+        ),
       );
     } catch (error) {
-      if (!mounted.current) return;
+      pendingLoads.current.delete(loadId);
+      if (
+        !mounted.current ||
+        loadId < latestAppliedLoad.current ||
+        loadId < latestReportedFailure.current
+      )
+        return;
+      latestReportedFailure.current = loadId;
       setState((current) => ({
         ...current,
-        loading: false,
+        loading: [...pendingLoads.current].some(
+          (pendingId) => pendingId > loadId,
+        ),
         error: toApiError(error, "Unable to load policies."),
       }));
     }
-  }, [hydrateEntry]);
+  }, [hydrateEntry, nextPolicyGeneration]);
 
   useEffect(() => {
     mounted.current = true;
@@ -186,16 +270,26 @@ export function usePolicyRegistry() {
 
   const refreshPolicy = useCallback(
     async (policyId: string) => {
-      await hydrateEntry(policyId);
+      await hydrateEntry(
+        policyId,
+        nextPolicyGeneration(policyId),
+        registryGeneration.current,
+      );
     },
-    [hydrateEntry],
+    [hydrateEntry, nextPolicyGeneration],
   );
 
   const refreshHistory = useCallback(
     async (policyId: string) => {
+      const generation = nextHistoryGeneration(policyId);
       updateEntry(policyId, { historyLoading: true, historyError: null });
       try {
         const history = await feedClient.getHistory(policyId);
+        if (
+          !mounted.current ||
+          historyGenerations.current.get(policyId) !== generation
+        )
+          return;
         if (
           history.revisions.length === 0 ||
           !historyIsCurrent(policyId, history)
@@ -212,13 +306,18 @@ export function usePolicyRegistry() {
           historyError: null,
         });
       } catch (error) {
+        if (
+          !mounted.current ||
+          historyGenerations.current.get(policyId) !== generation
+        )
+          return;
         updateEntry(policyId, {
           historyLoading: false,
           historyError: toApiError(error, "Decision history unavailable."),
         });
       }
     },
-    [historyIsCurrent, updateEntry],
+    [historyIsCurrent, nextHistoryGeneration, updateEntry],
   );
 
   const applyRevision = useCallback(

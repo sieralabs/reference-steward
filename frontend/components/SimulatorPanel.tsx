@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { formatTimestamp } from "../lib/format";
@@ -25,14 +25,24 @@ function draftFromPolicy(policy: Policy): string {
   );
 }
 
-export function SimulatorPanel({ policy }: { policy: Policy }) {
+export function SimulatorPanel({
+  policy,
+  invalidationKey,
+}: {
+  policy: Policy;
+  invalidationKey: number;
+}) {
   const [draft, setDraft] = useState("");
   const [draftError, setDraftError] = useState<string | null>(null);
   const [result, setResult] = useState<Decision | null>(null);
   const [resultError, setResultError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
+  const runGeneration = useRef(0);
+  const previousVersion = useRef(policy.version);
 
   useEffect(() => {
+    runGeneration.current += 1;
+    setLoading(false);
     setDraft(draftFromPolicy(policy));
     setDraftError(null);
     setResult(null);
@@ -41,6 +51,23 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
     // refreshes replace the policy object even when its identity is unchanged.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [policy.id]);
+
+  useEffect(() => {
+    if (previousVersion.current === policy.version) return;
+    previousVersion.current = policy.version;
+    runGeneration.current += 1;
+    setLoading(false);
+    setResult(null);
+    setResultError(null);
+  }, [policy.version]);
+
+  useEffect(() => {
+    if (invalidationKey === 0) return;
+    runGeneration.current += 1;
+    setLoading(false);
+    setResult(null);
+    setResultError(null);
+  }, [invalidationKey]);
 
   const parseDraft = (): unknown | null => {
     try {
@@ -77,19 +104,23 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
   };
 
   const run = async () => {
+    const generation = ++runGeneration.current;
     const observation = parseDraft();
     if (!observation) return;
     setLoading(true);
     setResult(null);
     setResultError(null);
     try {
-      setResult(await feedClient.simulate(policy.id, observation));
+      const nextResult = await feedClient.simulate(policy.id, observation);
+      if (generation !== runGeneration.current) return;
+      setResult(nextResult);
     } catch (cause) {
+      if (generation !== runGeneration.current) return;
       setResultError(
         toApiError(cause, "The simulation endpoint is unavailable."),
       );
     } finally {
-      setLoading(false);
+      if (generation === runGeneration.current) setLoading(false);
     }
   };
 
