@@ -25,7 +25,13 @@ function draftFromPolicy(policy: Policy): string {
   );
 }
 
-export function SimulatorPanel({ policy }: { policy: Policy }) {
+export function SimulatorPanel({
+  policy,
+  invalidationKey,
+}: {
+  policy: Policy;
+  invalidationKey: number;
+}) {
   const [draft, setDraft] = useState("");
   const [draftError, setDraftError] = useState<string | null>(null);
   const [result, setResult] = useState<Decision | null>(null);
@@ -54,6 +60,14 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
     setResult(null);
     setResultError(null);
   }, [policy.version]);
+
+  useEffect(() => {
+    if (invalidationKey === 0) return;
+    runGeneration.current += 1;
+    setLoading(false);
+    setResult(null);
+    setResultError(null);
+  }, [invalidationKey]);
 
   const parseDraft = (): unknown | null => {
     try {

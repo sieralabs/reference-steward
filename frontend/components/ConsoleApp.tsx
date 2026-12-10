@@ -354,6 +354,7 @@ export function ConsoleApp() {
   const [tab, setTab] = useState<Tab>("overview");
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
+  const [simulationInvalidation, setSimulationInvalidation] = useState(0);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
   const [sseNonce, setSseNonce] = useState(0);
   const stableFocusRef = useRef<HTMLButtonElement>(null);
@@ -790,7 +791,10 @@ export function ConsoleApp() {
                       </div>
                     </>
                   ) : tab === "simulator" ? (
-                    <SimulatorPanel policy={selectedPolicy} />
+                    <SimulatorPanel
+                      policy={selectedPolicy}
+                      invalidationKey={simulationInvalidation}
+                    />
                   ) : (
                     <ReceiptPanel
                       key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}`}
@@ -819,7 +823,10 @@ export function ConsoleApp() {
         <PolicyEditor
           policy={editor.mode === "edit" ? editor.policy : null}
           onClose={() => setEditor(null)}
-          onPersisted={() => void refreshAll()}
+          onPersisted={() => {
+            setSimulationInvalidation((value) => value + 1);
+            void refreshAll();
+          }}
           onSaved={() => {
             setEditor(null);
             setTab("overview");
