@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { ErrorNote, State } from "./ui";
@@ -107,6 +107,9 @@ export function PolicyEditor({
   const [issues, setIssues] = useState<string[]>([]);
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
+  const saveGeneration = useRef(0);
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const parse = (): Record<string, unknown> | null => {
     try {
@@ -140,6 +143,7 @@ export function PolicyEditor({
   };
 
   const submit = useCallback(async () => {
+    const generation = ++saveGeneration.current;
     setError(null);
     setMessage(null);
     const value = parse();
@@ -154,28 +158,50 @@ export function PolicyEditor({
     setSaving(true);
     try {
       await feedClient.savePolicy(value, signature.trim(), mode);
+      if (generation !== saveGeneration.current) return;
       setMessage("The API accepted the signed policy version.");
       onSaved();
     } catch (cause) {
+      if (generation !== saveGeneration.current) return;
       setError(
         toApiError(cause, "Policy signing or persistence is unavailable."),
       );
     } finally {
-      setSaving(false);
+      if (generation === saveGeneration.current) setSaving(false);
     }
   }, [draft, mode, onSaved, signature]);
 
   useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
   }, [onClose]);
 
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <aside
+        ref={dialogRef}
         className="drawer policy-editor"
         data-testid="policy-editor"
         role="dialog"
@@ -184,6 +210,7 @@ export function PolicyEditor({
         onClick={(event) => event.stopPropagation()}
       >
         <button
+          ref={closeButtonRef}
           type="button"
           className="icon-button"
           onClick={onClose}

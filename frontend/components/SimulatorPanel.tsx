@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { formatTimestamp } from "../lib/format";
@@ -31,8 +31,11 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
   const [result, setResult] = useState<Decision | null>(null);
   const [resultError, setResultError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
+  const runGeneration = useRef(0);
 
   useEffect(() => {
+    runGeneration.current += 1;
+    setLoading(false);
     setDraft(draftFromPolicy(policy));
     setDraftError(null);
     setResult(null);
@@ -77,19 +80,23 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
   };
 
   const run = async () => {
+    const generation = ++runGeneration.current;
     const observation = parseDraft();
     if (!observation) return;
     setLoading(true);
     setResult(null);
     setResultError(null);
     try {
-      setResult(await feedClient.simulate(policy.id, observation));
+      const nextResult = await feedClient.simulate(policy.id, observation);
+      if (generation !== runGeneration.current) return;
+      setResult(nextResult);
     } catch (cause) {
+      if (generation !== runGeneration.current) return;
       setResultError(
         toApiError(cause, "The simulation endpoint is unavailable."),
       );
     } finally {
-      setLoading(false);
+      if (generation === runGeneration.current) setLoading(false);
     }
   };
 

@@ -43,12 +43,15 @@ const initialState: RegistryState = {
 export function usePolicyRegistry() {
   const [state, setState] = useState<RegistryState>(initialState);
   const mounted = useRef(true);
+  const requestGeneration = useRef(0);
+  const historyGenerations = useRef(new Map<string, number>());
 
   const historyIsCurrent = useCallback(
     (policyId: string, history: { revisions: FeedRevision[] }): boolean => {
       if (history.revisions.length === 0) return true;
-      const latest = Math.max(
-        ...history.revisions.map((revision) => revision.revision),
+      const latest = history.revisions.reduce(
+        (maximum, revision) => Math.max(maximum, revision.revision),
+        Number.NEGATIVE_INFINITY,
       );
       const current = revisionStore(policyId).snapshot;
       return !current || latest >= current.revision;
@@ -72,7 +75,7 @@ export function usePolicyRegistry() {
   );
 
   const hydrateEntry = useCallback(
-    async (policyId: string) => {
+    async (policyId: string, generation: number) => {
       updateEntry(policyId, {
         feedLoading: true,
         feedError: null,
@@ -86,7 +89,7 @@ export function usePolicyRegistry() {
         .getFeed(policyId)
         .then((value) => ({ status: "fulfilled" as const, value }))
         .catch((reason: unknown) => ({ status: "rejected" as const, reason }));
-      if (!mounted.current) return;
+      if (!mounted.current || generation !== requestGeneration.current) return;
 
       if (feedResult.status === "fulfilled") {
         // A slower GET must never overwrite a newer revision that already
@@ -117,7 +120,7 @@ export function usePolicyRegistry() {
         .getHistory(policyId)
         .then((value) => ({ status: "fulfilled" as const, value }))
         .catch((reason: unknown) => ({ status: "rejected" as const, reason }));
-      if (!mounted.current) return;
+      if (!mounted.current || generation !== requestGeneration.current) return;
 
       if (
         historyResult.status === "fulfilled" &&
@@ -146,10 +149,11 @@ export function usePolicyRegistry() {
 
   const load = useCallback(async () => {
     if (!mounted.current) return;
+    const generation = ++requestGeneration.current;
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
       const policies = await feedClient.getPolicies();
-      if (!mounted.current) return;
+      if (!mounted.current || generation !== requestGeneration.current) return;
       const entries: Record<string, PolicyEntry> = {};
       for (const policy of policies) {
         entries[policy.id] = {
@@ -164,10 +168,10 @@ export function usePolicyRegistry() {
       }
       setState({ policies, entries, loading: false, error: null });
       await Promise.allSettled(
-        policies.map((policy) => hydrateEntry(policy.id)),
+        policies.map((policy) => hydrateEntry(policy.id, generation)),
       );
     } catch (error) {
-      if (!mounted.current) return;
+      if (!mounted.current || generation !== requestGeneration.current) return;
       setState((current) => ({
         ...current,
         loading: false,
@@ -186,16 +190,24 @@ export function usePolicyRegistry() {
 
   const refreshPolicy = useCallback(
     async (policyId: string) => {
-      await hydrateEntry(policyId);
+      const generation = ++requestGeneration.current;
+      await hydrateEntry(policyId, generation);
     },
     [hydrateEntry],
   );
 
   const refreshHistory = useCallback(
     async (policyId: string) => {
+      const generation = (historyGenerations.current.get(policyId) ?? 0) + 1;
+      historyGenerations.current.set(policyId, generation);
       updateEntry(policyId, { historyLoading: true, historyError: null });
       try {
         const history = await feedClient.getHistory(policyId);
+        if (
+          !mounted.current ||
+          historyGenerations.current.get(policyId) !== generation
+        )
+          return;
         if (
           history.revisions.length === 0 ||
           !historyIsCurrent(policyId, history)
@@ -212,6 +224,11 @@ export function usePolicyRegistry() {
           historyError: null,
         });
       } catch (error) {
+        if (
+          !mounted.current ||
+          historyGenerations.current.get(policyId) !== generation
+        )
+          return;
         updateEntry(policyId, {
           historyLoading: false,
           historyError: toApiError(error, "Decision history unavailable."),

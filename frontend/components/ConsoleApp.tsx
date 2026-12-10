@@ -564,17 +564,26 @@ export function ConsoleApp() {
             <State
               kind="empty"
               action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void refreshAll()}
-                >
-                  Check again
-                </button>
+                <>
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => setEditor({ mode: "create" })}
+                  >
+                    + New policy
+                  </button>
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => void refreshAll()}
+                  >
+                    Check again
+                  </button>
+                </>
               }
             >
-              The API returned no signed policies. Create a policy through the
-              backend, then refresh.
+              The API returned no signed policies. Create a signed policy to
+              start the registry.
             </State>
           ) : (
             <>

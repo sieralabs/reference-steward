@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError, Lineage, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { formatTimestamp, isAbsoluteHttpUrl, short, usd } from "../lib/format";
@@ -16,17 +16,24 @@ export function LineageDrawer({
   const [lineage, setLineage] = useState<Lineage | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
+  const requestGeneration = useRef(0);
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async () => {
+    const generation = ++requestGeneration.current;
     setLoading(true);
     setError(null);
     try {
-      setLineage(await feedClient.getLineage(policy.id));
+      const nextLineage = await feedClient.getLineage(policy.id);
+      if (generation !== requestGeneration.current) return;
+      setLineage(nextLineage);
     } catch (cause) {
+      if (generation !== requestGeneration.current) return;
       setLineage(null);
       setError(toApiError(cause, "Lineage endpoint unavailable."));
     } finally {
-      setLoading(false);
+      if (generation === requestGeneration.current) setLoading(false);
     }
   }, [policy.id]);
 
@@ -35,11 +42,30 @@ export function LineageDrawer({
   }, [load]);
 
   useEffect(() => {
+    const previousFocus = document.activeElement as HTMLElement | null;
+    closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      previousFocus?.focus();
+    };
   }, [onClose]);
 
   const receipt = lineage?.receipt ?? null;
@@ -47,6 +73,7 @@ export function LineageDrawer({
   return (
     <div className="drawer-backdrop" onClick={onClose}>
       <aside
+        ref={dialogRef}
         className="drawer"
         data-testid="lineage-drawer"
         role="dialog"
@@ -55,6 +82,7 @@ export function LineageDrawer({
         onClick={(event) => event.stopPropagation()}
       >
         <button
+          ref={closeButtonRef}
           type="button"
           className="icon-button"
           onClick={onClose}
