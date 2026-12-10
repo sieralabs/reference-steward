@@ -139,6 +139,7 @@ const timestampValue = (value: unknown): number => {
 };
 
 export const canonicalize = (value: unknown): string => {
+  if (value === undefined) return "undefined";
   if (value === null || typeof value !== "object") return JSON.stringify(value);
   if (Array.isArray(value)) return `[${value.map(canonicalize).join(",")}]`;
   const record = value as Record<string, unknown>;

@@ -224,12 +224,16 @@ function parseOhlcvRow(
   ];
   if (seconds <= 0)
     throw new Error(`Malformed OHLCV timestamp at index ${index}`);
+  if (!Number.isSafeInteger(seconds))
+    throw new Error(`Malformed OHLCV timestamp at index ${index}`);
   if (open <= 0 || high <= 0 || low <= 0 || close <= 0)
     throw new Error(`Malformed OHLCV prices at index ${index}`);
   if (volume < 0) throw new Error(`Malformed OHLCV volume at index ${index}`);
   if (high < low || high < open || high < close || low > open || low > close)
     throw new Error(`Inconsistent OHLCV values at index ${index}`);
   const bucketStartMs = seconds * 1000;
+  if (!Number.isSafeInteger(bucketStartMs))
+    throw new Error(`Malformed OHLCV timestamp at index ${index}`);
   return {
     timestamp: new Date(bucketStartMs).toISOString(),
     open,
@@ -264,6 +268,10 @@ export class CoinGeckoClient {
     }
     if (parsedBaseUrl.protocol !== "https:")
       throw new Error("CoinGecko base URL must use HTTPS");
+    if (parsedBaseUrl.search || parsedBaseUrl.hash)
+      throw new Error(
+        "CoinGecko base URL must not include a query or fragment",
+      );
     this.baseUrl = baseUrl;
     this.transport = config.transport ?? defaultTransport;
     this.retries = config.retries ?? 3;

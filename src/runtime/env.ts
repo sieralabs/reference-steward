@@ -41,7 +41,9 @@ export function envInteger(
   key: string,
   fallback: number,
 ): number {
-  const value = Number(env[key]);
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
   return Number.isFinite(value) && Number.isInteger(value) && value >= 0
     ? value
     : fallback;

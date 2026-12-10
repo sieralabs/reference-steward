@@ -69,10 +69,12 @@ export async function startRuntime(
   const cwd = options.cwd ?? process.cwd();
   const logger = options.logger ?? defaultLogger;
   if (options.loadEnv !== false) loadEnvFile(resolve(cwd, ".env"), env);
+  const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
+  if (env.NODE_ENV === "production" && seedDemo)
+    throw new Error("SEED_DEMO must be disabled in production");
 
   const store = new PlatformStore({ path: resolveDatabasePath(env) });
   const engine = createBackendPolicyEngine();
-  const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
   const fixtureSignerSecret = env.STEWARD_FIXTURE_SIGNER_SECRET;
   const allowFixtureSigner =
     seedDemo ||

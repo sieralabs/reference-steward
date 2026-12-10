@@ -403,6 +403,7 @@ export class ProviderIngestion {
   private policyCursor = 0;
   private metadataRunning?: Promise<void>;
   private evidenceRunning?: Promise<void>;
+  private bootstrapRunning?: Promise<void>;
   private lastMetadataAt: string | null = null;
   private lastEvidenceAt: string | null = null;
   private lastError: string | null = null;
@@ -447,15 +448,19 @@ export class ProviderIngestion {
     if (this.stopped) return;
     this.metadataScheduler.start();
     this.evidenceScheduler.start();
-    void this.bootstrap();
+    this.bootstrapRunning ??= this.bootstrap().finally(() => {
+      this.bootstrapRunning = undefined;
+    });
   }
 
   async bootstrap(): Promise<void> {
+    if (this.stopped) return;
     try {
       await this.refreshMetadata();
     } catch (error) {
       this.recordError("bootstrap", error);
     }
+    if (this.stopped) return;
     try {
       await this.runEvidenceCycle();
     } catch (error) {
@@ -484,6 +489,7 @@ export class ProviderIngestion {
     this.metadataScheduler.stop();
     this.evidenceScheduler.stop();
     await Promise.allSettled([
+      this.bootstrapRunning,
       this.metadataRunning,
       this.evidenceRunning,
       this.metadataScheduler.stopAndDrain(),

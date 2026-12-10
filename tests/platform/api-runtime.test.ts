@@ -3,8 +3,29 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
+import { envInteger } from "../../src/runtime/env";
 
 describe("runtime server", () => {
+  it("uses the fallback for blank numeric environment values", () => {
+    assert.equal(envInteger({ NODE_ENV: "test", VALUE: "" }, "VALUE", 7), 7);
+    assert.equal(envInteger({ NODE_ENV: "test", VALUE: "   " }, "VALUE", 7), 7);
+  });
+
+  it("rejects demo seeding in production", async () => {
+    await assert.rejects(
+      startRuntime({
+        env: {
+          NODE_ENV: "production",
+          SEED_DEMO: "1",
+          STEWARD_DB_PATH: ":memory:",
+        },
+        frontend: false,
+        loadEnv: false,
+      }),
+      /SEED_DEMO must be disabled in production/,
+    );
+  });
+
   it("opens SQLite, seeds only with SEED_DEMO, and shuts down cleanly", async () => {
     const dir = mkdtempSync(join(tmpdir(), "steward-runtime-"));
     const env: NodeJS.ProcessEnv = {
