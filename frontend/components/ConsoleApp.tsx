@@ -792,7 +792,10 @@ export function ConsoleApp() {
                   ) : tab === "simulator" ? (
                     <SimulatorPanel policy={selectedPolicy} />
                   ) : (
-                    <ReceiptPanel policy={selectedPolicy} />
+                    <ReceiptPanel
+                      key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}`}
+                      policy={selectedPolicy}
+                    />
                   )}
                 </section>
               ) : (

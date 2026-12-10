@@ -33,6 +33,21 @@ interface RegistryState {
   error: ApiError | null;
 }
 
+export function mergePolicySnapshot(
+  previous: Policy[],
+  incoming: Policy[],
+): Policy[] {
+  const previousById = new Map(previous.map((policy) => [policy.id, policy]));
+  return incoming.map((policy) => {
+    const previousPolicy = previousById.get(policy.id);
+    const previousVersion = previousPolicy?.version ?? -1;
+    const incomingVersion = policy.version ?? -1;
+    return previousPolicy && incomingVersion < previousVersion
+      ? previousPolicy
+      : policy;
+  });
+}
+
 const initialState: RegistryState = {
   policies: [],
   entries: {},
@@ -46,6 +61,7 @@ export function usePolicyRegistry() {
   const registryGeneration = useRef(0);
   const policyGenerations = useRef(new Map<string, number>());
   const historyGenerations = useRef(new Map<string, number>());
+  const policySnapshot = useRef<Policy[]>([]);
 
   const nextPolicyGeneration = useCallback((policyId: string): number => {
     const generation = (policyGenerations.current.get(policyId) ?? 0) + 1;
@@ -192,10 +208,15 @@ export function usePolicyRegistry() {
     pendingLoads.current.add(loadId);
     setState((current) => ({ ...current, loading: true, error: null }));
     try {
-      const policies = await feedClient.getPolicies();
+      const loadedPolicies = await feedClient.getPolicies();
       pendingLoads.current.delete(loadId);
       if (!mounted.current || loadId < latestAppliedLoad.current) return;
       latestAppliedLoad.current = loadId;
+      const policies = mergePolicySnapshot(
+        policySnapshot.current,
+        loadedPolicies,
+      );
+      policySnapshot.current = policies;
       const generation = ++registryGeneration.current;
       const entries: Record<string, PolicyEntry> = {};
       for (const policy of policies) {
