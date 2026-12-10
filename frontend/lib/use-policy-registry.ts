@@ -146,8 +146,7 @@ export function usePolicyRegistry() {
       if (
         !mounted.current ||
         policyGenerations.current.get(policyId) !== policyGeneration ||
-        currentRegistryGeneration !== registryGeneration.current ||
-        historyGenerations.current.get(policyId) !== historyGeneration
+        currentRegistryGeneration !== registryGeneration.current
       )
         return;
 
@@ -161,7 +160,13 @@ export function usePolicyRegistry() {
           historyLoading: false,
           historyError: null,
         });
-      } else if (historyResult.status === "fulfilled") {
+        return;
+      }
+
+      if (historyGenerations.current.get(policyId) !== historyGeneration)
+        return;
+
+      if (historyResult.status === "fulfilled") {
         updateEntry(policyId, { historyLoading: false, historyError: null });
       } else {
         updateEntry(policyId, {
@@ -203,7 +208,7 @@ export function usePolicyRegistry() {
       setState({
         policies,
         entries,
-        loading: loadId === loadSequence.current,
+        loading: loadId !== loadSequence.current,
         error: null,
       });
       await Promise.allSettled(
