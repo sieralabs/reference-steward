@@ -94,10 +94,12 @@ function validateDraft(draft: unknown): string[] {
 export function PolicyEditor({
   policy,
   onClose,
+  onPersisted,
   onSaved,
 }: {
   policy: Policy | null;
   onClose: () => void;
+  onPersisted: () => void;
   onSaved: () => void;
 }) {
   const mode: Mode = policy ? "edit" : "create";
@@ -108,6 +110,7 @@ export function PolicyEditor({
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
   const saveGeneration = useRef(0);
+  const mountedRef = useRef(true);
   const dialogRef = useRef<HTMLElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -161,21 +164,24 @@ export function PolicyEditor({
     try {
       await feedClient.savePolicy(value, signature.trim(), mode);
       if (generation !== saveGeneration.current) return;
+      onPersisted();
+      if (!mountedRef.current) return;
       setMessage("The API accepted the signed policy version.");
       onSaved();
     } catch (cause) {
-      if (generation !== saveGeneration.current) return;
+      if (!mountedRef.current || generation !== saveGeneration.current) return;
       setError(
         toApiError(cause, "Policy signing or persistence is unavailable."),
       );
     } finally {
-      if (generation === saveGeneration.current) setSaving(false);
+      if (mountedRef.current && generation === saveGeneration.current)
+        setSaving(false);
     }
-  }, [draft, mode, onSaved, signature]);
+  }, [draft, mode, onPersisted, onSaved, signature]);
 
   useEffect(() => {
     return () => {
-      saveGeneration.current += 1;
+      mountedRef.current = false;
     };
   }, []);
 

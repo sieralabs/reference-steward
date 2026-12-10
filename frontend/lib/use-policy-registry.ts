@@ -44,6 +44,7 @@ export function usePolicyRegistry() {
   const [state, setState] = useState<RegistryState>(initialState);
   const mounted = useRef(true);
   const registryGeneration = useRef(0);
+  const policiesRef = useRef<Policy[]>([]);
   const policyGenerations = useRef(new Map<string, number>());
   const historyGenerations = useRef(new Map<string, number>());
 
@@ -187,6 +188,7 @@ export function usePolicyRegistry() {
           historyError: null,
         };
       }
+      policiesRef.current = policies;
       setState({ policies, entries, loading: false, error: null });
       await Promise.allSettled(
         policies.map((policy) =>
@@ -196,6 +198,7 @@ export function usePolicyRegistry() {
     } catch (error) {
       if (!mounted.current || generation !== registryGeneration.current) return;
       const apiError = toApiError(error, "Unable to load policies.");
+      const retainedPolicies = policiesRef.current;
       setState((current) => ({
         ...current,
         loading: false,
@@ -205,12 +208,20 @@ export function usePolicyRegistry() {
             policyId,
             {
               ...entry,
-              feedLoading: false,
-              historyLoading: false,
+              // The registry request failed, but these policies are still the
+              // last known registry. Re-hydrate them instead of turning an
+              // interrupted request into a permanent unavailable state.
+              feedLoading: true,
+              historyLoading: true,
             },
           ]),
         ),
       }));
+      await Promise.allSettled(
+        retainedPolicies.map((policy) =>
+          hydrateEntry(policy.id, nextPolicyGeneration(policy.id), generation),
+        ),
+      );
     }
   }, [hydrateEntry, nextPolicyGeneration]);
 

@@ -805,10 +805,10 @@ export function ConsoleApp() {
         <PolicyEditor
           policy={editor.mode === "edit" ? editor.policy : null}
           onClose={() => setEditor(null)}
+          onPersisted={() => void refreshAll()}
           onSaved={() => {
             setEditor(null);
             setTab("overview");
-            void refreshAll();
             window.requestAnimationFrame(() => stableFocusRef.current?.focus());
           }}
         />
