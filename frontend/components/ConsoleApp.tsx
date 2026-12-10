@@ -407,10 +407,14 @@ export function ConsoleApp() {
   }, [sseNonce, applyRevision]);
 
   useEffect(() => {
-    if (!restoreFocusAfterSave.current || loading) return;
+    if (!restoreFocusAfterSave.current || loading || editor) return;
     restoreFocusAfterSave.current = false;
     stableFocusRef.current?.focus();
-  }, [loading]);
+  }, [editor, loading]);
+
+  useEffect(() => {
+    if (editor) restoreFocusAfterSave.current = false;
+  }, [editor]);
 
   const retrySelected = useCallback(() => {
     if (!selectedId) return;
