@@ -55,6 +55,11 @@ export function LineageDrawer({
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
+      if (!dialogRef.current.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+        return;
+      }
       if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
@@ -69,6 +74,15 @@ export function LineageDrawer({
       if (previousFocus?.isConnected) previousFocus.focus();
     };
   }, []);
+
+  useEffect(() => {
+    if (
+      dialogRef.current &&
+      !dialogRef.current.contains(document.activeElement)
+    ) {
+      closeButtonRef.current?.focus();
+    }
+  }, [error, lineage, loading]);
 
   const receipt = lineage?.receipt ?? null;
 

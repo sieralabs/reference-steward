@@ -174,6 +174,12 @@ export function PolicyEditor({
   }, [draft, mode, onSaved, signature]);
 
   useEffect(() => {
+    return () => {
+      saveGeneration.current += 1;
+    };
+  }, []);
+
+  useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
     closeButtonRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {

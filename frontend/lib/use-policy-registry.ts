@@ -206,9 +206,7 @@ export function usePolicyRegistry() {
             {
               ...entry,
               feedLoading: false,
-              feedError: apiError,
               historyLoading: false,
-              historyError: apiError,
             },
           ]),
         ),
