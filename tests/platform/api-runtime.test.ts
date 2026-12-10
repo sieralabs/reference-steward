@@ -3,8 +3,111 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
+import {
+  envInteger,
+  envIntegerWithBlankFallback,
+  envIntegerWithUnsetFallback,
+} from "../../src/runtime/env";
+import { PlatformStore } from "../../src/platform/db/store";
 
 describe("runtime server", () => {
+  it("uses the fallback for blank numeric environment values", () => {
+    assert.equal(envInteger({ NODE_ENV: "test", VALUE: "" }, "VALUE", 7), 7);
+    assert.equal(envInteger({ NODE_ENV: "test", VALUE: "   " }, "VALUE", 7), 7);
+  });
+
+  it("treats blank explicit runtime values as disabled or invalid", () => {
+    assert.equal(
+      envIntegerWithUnsetFallback(
+        { NODE_ENV: "test", VALUE: "" },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      0,
+    );
+    assert.equal(
+      envIntegerWithUnsetFallback(
+        { NODE_ENV: "test", VALUE: "   " },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      0,
+    );
+    assert.equal(
+      envIntegerWithUnsetFallback({ NODE_ENV: "test" }, "VALUE", 15_000, 0),
+      15_000,
+    );
+    assert.equal(
+      envIntegerWithBlankFallback(
+        { NODE_ENV: "test", VALUE: "   " },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      0,
+    );
+    assert.equal(
+      envIntegerWithBlankFallback(
+        { NODE_ENV: "test", VALUE: "invalid" },
+        "VALUE",
+        15_000,
+        0,
+      ),
+      15_000,
+    );
+  });
+
+  it("rejects demo seeding in production", async () => {
+    await assert.rejects(
+      startRuntime({
+        env: {
+          NODE_ENV: "production",
+          SEED_DEMO: "1",
+          STEWARD_DB_PATH: ":memory:",
+        },
+        frontend: false,
+        loadEnv: false,
+      }),
+      /SEED_DEMO must be disabled in production/,
+    );
+  });
+
+  it("closes SQLite when provider construction fails before listen", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "steward-runtime-provider-"));
+    const databasePath = join(dir, "runtime.sqlite");
+    const originalClose = PlatformStore.prototype.close;
+    let closedStore: PlatformStore | undefined;
+    PlatformStore.prototype.close = function closeWithSpy(this: PlatformStore) {
+      closedStore = this;
+      originalClose.call(this);
+    };
+    try {
+      await assert.rejects(
+        startRuntime({
+          env: {
+            NODE_ENV: "test",
+            NEXT_DISABLED: "1",
+            COINGECKO_API_KEY: "test-key",
+            COINGECKO_API_BASE_URL: "https://cg.test/api?",
+            STEWARD_INGESTION_POLICY_IDS: "wsol-usdc",
+            STEWARD_INGESTION_POLICY_SIGNERS: "wsol-usdc=fixture-signer",
+            STEWARD_DB_PATH: databasePath,
+          },
+          frontend: false,
+          loadEnv: false,
+        }),
+        /query or fragment/,
+      );
+      assert.ok(closedStore);
+      assert.equal(closedStore.isClosed, true);
+    } finally {
+      PlatformStore.prototype.close = originalClose;
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("opens SQLite, seeds only with SEED_DEMO, and shuts down cleanly", async () => {
     const dir = mkdtempSync(join(tmpdir(), "steward-runtime-"));
     const env: NodeJS.ProcessEnv = {

@@ -34,7 +34,9 @@ For a manual lifecycle check, use `POST /admin/cycle` with `Authorization: Beare
 
 ## Demo seed
 
-`SEED_DEMO=1 pnpm start` creates the three manifest policies (`ubf-a-sol`, `ubf-b-sol`, `wsol-usdc`) and one unavailable bootstrap revision per policy when no revision exists. Seeding is idempotent for the same signer and never overwrites a retained operator version. Do not enable the demo seed in a production service that accepts real operator policies.
+`SEED_DEMO=1 STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm dev` creates the three manifest policies (`ubf-a-sol`, `ubf-b-sol`, `wsol-usdc`) and one unavailable bootstrap revision per policy when no revision exists. Seeding is idempotent for the same signer and never overwrites a retained operator version. Do not enable the demo seed in a production service that accepts real operator policies.
+
+To verify this demo store specifically, run `STEWARD_DB_PATH=/tmp/reference-steward-demo.sqlite pnpm exec tsx src/cli/steward.ts verify`.
 
 ## Provider ingestion
 
@@ -48,7 +50,7 @@ If the budget is exhausted, provider errors repeat, candles are incomplete, obse
 2. Stop the service with `SIGTERM` and wait for graceful shutdown.
 3. Start the same command with the same database path.
 4. Confirm the latest revision number, status, evidence hash, and receipt id are unchanged, and that history has no duplicate decision.
-5. Run `pnpm exec tsx src/cli/steward.ts verify` against the store to replay all stored bundles.
+5. Run `pnpm exec tsx src/cli/steward.ts verify` with the same `STEWARD_DB_PATH` or `DATABASE_URL` used by the service to replay all stored bundles.
 
 The transactional outbox makes application idempotent across restarts. A lower revision after restart indicates a database-path mistake, not a valid rollback.
 

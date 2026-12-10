@@ -266,6 +266,17 @@ test("getOhlcv rejects malformed rows and invalid parameters instead of casting"
   assert.deepEqual(empty.all, []);
 });
 
+test("getOhlcv rejects fractional and unsafe epoch-second timestamps", async () => {
+  for (const timestamp of [1.5, Number.MAX_SAFE_INTEGER]) {
+    const { client } = makeClient(() => ({
+      body: {
+        data: { attributes: { ohlcv_list: [[timestamp, 1, 2, 0.5, 1.5, 10]] } },
+      },
+    }));
+    await assert.rejects(client.getOhlcv("pool", "hour"), /timestamp/);
+  }
+});
+
 test("the default ledger enforces the local 200,000-call rolling monthly cap", () => {
   const ledger = createRateLedger();
   assert.equal(ledger.cap, DEFAULT_RATE_LIMIT_CAP);
@@ -470,6 +481,26 @@ test("keyed requests require HTTPS and disable redirects", async () => {
   await client.searchPools("mint");
   assert.equal(init?.redirect, "error");
   assert.ok(init?.signal);
+});
+
+test("keyed requests reject base URL queries and fragments", () => {
+  for (const suffix of [
+    "?key=leak",
+    "#fragment",
+    "?key=leak#fragment",
+    "?",
+    "#",
+    "?#",
+  ]) {
+    assert.throws(
+      () =>
+        new CoinGeckoClient({
+          apiKey: "key",
+          baseUrl: `https://cg.test${suffix}`,
+        }),
+      /query or fragment/,
+    );
+  }
 });
 
 test("request deadline aborts a response body that never completes", async () => {

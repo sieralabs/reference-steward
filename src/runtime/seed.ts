@@ -90,7 +90,7 @@ export function seedDemoPolicies(
         id: `seed:${activePolicy.id}:bootstrap`,
         policyId: activePolicy.id,
         action: "hold",
-        reason: "Demo seed: awaiting the first fresh corroborated observation",
+        reason: `No fresh corroborated source; holding unavailable at failure 1/${activePolicy.holdAfterFailures}`,
         evidencePointers: [],
         observationIds: [],
         timestamp: now,

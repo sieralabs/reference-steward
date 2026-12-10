@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   filterCompleteCandles,
   hashEvidence,
+  canonicalize,
   observationFingerprint,
   ObservationValidationError,
   PolicyValidationError,
@@ -174,6 +175,14 @@ test("candle filtering is explicit and canonical hashing is stable", () => {
   ];
   assert.equal(filterCompleteCandles(candles).length, 1);
   assert.equal(hashEvidence({ b: 2, a: 1 }), hashEvidence({ a: 1, b: 2 }));
+});
+
+test("canonicalization preserves undefined values as a stable string", () => {
+  assert.equal(canonicalize(undefined), "undefined");
+  assert.equal(
+    canonicalize({ present: 1, omitted: undefined }),
+    '{"omitted":undefined,"present":1}',
+  );
 });
 
 test("omitted evaluation clocks skip freshness and age checks", () => {

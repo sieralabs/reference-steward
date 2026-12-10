@@ -12,7 +12,14 @@ import { PlatformStore, resolveDatabasePath } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
 import { StewardScheduler } from "../platform/scheduler/service";
-import { envFlag, envInteger, envString, loadEnvFile } from "./env";
+import {
+  envFlag,
+  envInteger,
+  envIntegerWithBlankFallback,
+  envIntegerWithUnsetFallback,
+  envString,
+  loadEnvFile,
+} from "./env";
 import { ProviderIngestion } from "./ingestion";
 import { createBackendPolicyEngine } from "./policy-engine";
 import { seedDemoPolicies } from "./seed";
@@ -69,10 +76,12 @@ export async function startRuntime(
   const cwd = options.cwd ?? process.cwd();
   const logger = options.logger ?? defaultLogger;
   if (options.loadEnv !== false) loadEnvFile(resolve(cwd, ".env"), env);
+  const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
+  if (env.NODE_ENV === "production" && seedDemo)
+    throw new Error("SEED_DEMO must be disabled in production");
 
   const store = new PlatformStore({ path: resolveDatabasePath(env) });
   const engine = createBackendPolicyEngine();
-  const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
   const fixtureSignerSecret = env.STEWARD_FIXTURE_SIGNER_SECRET;
   const allowFixtureSigner =
     seedDemo ||
@@ -146,20 +155,27 @@ export async function startRuntime(
   });
   let ingestion: ProviderIngestion | undefined;
   if (providerEnabled && providerKey && admissionConfigured) {
-    const ledger = new DurableRateLedger(store, {
-      cap: envInteger(env, "COINGECKO_RATE_CAP", 200_000),
-    });
-    const client = new CoinGeckoClient({
-      apiKey: providerKey,
-      baseUrl: envString(
-        env,
-        "COINGECKO_API_BASE_URL",
-        "https://pro-api.coingecko.com/api/v3",
-      ),
-      ledger,
-      retries: envInteger(env, "COINGECKO_RETRIES", 3),
-      backoffMs: envInteger(env, "COINGECKO_BACKOFF_MS", 250),
-    });
+    let ledger: DurableRateLedger;
+    let client: CoinGeckoClient;
+    try {
+      ledger = new DurableRateLedger(store, {
+        cap: envIntegerWithUnsetFallback(env, "COINGECKO_RATE_CAP", 200_000, 0),
+      });
+      client = new CoinGeckoClient({
+        apiKey: providerKey,
+        baseUrl: envString(
+          env,
+          "COINGECKO_API_BASE_URL",
+          "https://pro-api.coingecko.com/api/v3",
+        ),
+        ledger,
+        retries: envInteger(env, "COINGECKO_RETRIES", 3),
+        backoffMs: envInteger(env, "COINGECKO_BACKOFF_MS", 250),
+      });
+    } catch (error) {
+      store.close();
+      throw error;
+    }
     ingestion = new ProviderIngestion({
       store,
       outbox,
@@ -233,7 +249,12 @@ export async function startRuntime(
   const address = server.address() as AddressInfo;
   const actualPort = address.port;
   const scheduler = new StewardScheduler({
-    intervalMs: envInteger(env, "OUTBOX_DRAIN_INTERVAL_MS", 15_000),
+    intervalMs: envIntegerWithBlankFallback(
+      env,
+      "OUTBOX_DRAIN_INTERVAL_MS",
+      15_000,
+      0,
+    ),
     evaluate: () => {
       const drained = outbox.drain();
       if (drained.errors.length) {
