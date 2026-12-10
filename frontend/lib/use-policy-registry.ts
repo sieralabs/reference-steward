@@ -226,7 +226,7 @@ export function usePolicyRegistry() {
       if (!mounted.current || loadId !== loadSequence.current) return;
       setState((current) => ({
         ...current,
-        loading: activeLoads.current.size > 1,
+        loading: false,
         error: toApiError(error, "Unable to load policies."),
       }));
     } finally {
