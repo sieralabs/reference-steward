@@ -130,6 +130,7 @@ export class OutboxService {
       this.store.markOutboxApplied(eventId, now);
       return { skipped: true };
     }
+    validateMetadataDeadline(decision, bundle, now);
     const hash = evidenceHash(bundle);
     const previous = this.store.currentRevision(decision.policyId);
     const existingRevision = this.store.getRevisionByDecision(decision.id);
@@ -353,6 +354,31 @@ function validateBundle(decision: Decision, bundle: EvidenceBundle): void {
   if (!Array.isArray(bundle.observations)) {
     throw new OutboxValidationError(
       `Evidence bundle ${bundle.id} requires observations`,
+    );
+  }
+  if (
+    bundle.metadataDeadlineAt !== undefined &&
+    (typeof bundle.metadataDeadlineAt !== "string" ||
+      Number.isNaN(Date.parse(bundle.metadataDeadlineAt)))
+  ) {
+    throw new OutboxValidationError(
+      `Evidence bundle ${bundle.id} has an invalid metadataDeadlineAt`,
+    );
+  }
+}
+
+function validateMetadataDeadline(
+  decision: Decision,
+  bundle: EvidenceBundle,
+  now: string,
+): void {
+  if (
+    bundle.metadataDeadlineAt !== undefined &&
+    LIVE_ACTIONS.has(decision.action) &&
+    Date.parse(bundle.metadataDeadlineAt) < Date.parse(now)
+  ) {
+    throw new OutboxValidationError(
+      `Decision ${decision.id} has expired provider metadata`,
     );
   }
 }

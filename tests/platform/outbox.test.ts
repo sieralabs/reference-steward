@@ -179,6 +179,48 @@ describe("outbox drain", () => {
     store.close();
   });
 
+  it("fails closed when a captured metadata deadline expires before publication", () => {
+    const store = new PlatformStore();
+    store.putPolicy(policy());
+    const outbox = new OutboxService(store);
+    const value = decision("expired-metadata", "publish", "pool-a");
+    outbox.enqueue(value, {
+      ...bundleFor(value),
+      metadataDeadlineAt: "2026-12-10T00:10:00.000Z",
+    });
+
+    const result = outbox.drain("2026-12-10T00:10:00.001Z");
+    assert.equal(result.applied, 0);
+    assert.match(result.errors[0]?.error ?? "", /expired provider metadata/);
+    assert.equal(store.listRevisions("p").length, 0);
+    store.close();
+  });
+
+  it("keeps legacy bundles without a metadata deadline publishable", () => {
+    const store = new PlatformStore();
+    store.putPolicy(policy());
+    const outbox = new OutboxService(store);
+    const value = decision("legacy-bundle", "publish", "pool-a");
+    assert.equal(outbox.enqueue(value, bundleFor(value)), true);
+    assert.equal(outbox.drain("2026-12-10T00:10:00.000Z").applied, 1);
+    store.close();
+  });
+
+  it("rejects malformed metadata deadlines before enqueue", () => {
+    const store = new PlatformStore();
+    const outbox = new OutboxService(store);
+    const value = decision("bad-metadata-deadline", "publish", "pool-a");
+    assert.throws(
+      () =>
+        outbox.enqueue(value, {
+          ...bundleFor(value),
+          metadataDeadlineAt: "not-a-date",
+        }),
+      /invalid metadataDeadlineAt/,
+    );
+    store.close();
+  });
+
   it("rejects missing selected observations and conflicting duplicate observations", () => {
     const store = new PlatformStore();
     store.putPolicy({ ...policy(), maxObservationAgeMs: 60 * 60_000 });

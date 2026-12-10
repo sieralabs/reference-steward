@@ -8,6 +8,7 @@ import { Policy } from "../../src/platform/types";
 import { createBackendPolicyEngine } from "../../src/runtime/policy-engine";
 import {
   buildProviderObservation,
+  enqueueReplayablePolicyCycle,
   metadataForPolicy,
   normalizeProviderTrades,
   parsePoolMetadata,
@@ -294,6 +295,84 @@ describe("CoinGecko ingestion", () => {
     assert.equal(provider.poolsCalls, 1);
     assert.equal(provider.tradeCalls, 1);
     assert.equal(provider.ohlcvCalls, 1);
+    assert.equal(
+      store.listOutbox()[0]?.bundle.metadataDeadlineAt,
+      new Date(Date.parse(NOW) + 5 * 60_000).toISOString(),
+    );
+  });
+
+  it("timestamps each metadata batch when its response arrives", async () => {
+    let current = Date.parse(NOW);
+    const addresses = Array.from(
+      { length: 51 },
+      (_, index) => `pool-${String(index).padStart(3, "0")}`,
+    );
+    const store = new PlatformStore({ path: ":memory:" });
+    store.putPolicy(policy({ approvedPoolAddresses: addresses }));
+    const outbox = new OutboxService(store);
+    const provider = new FakeProvider();
+    const ingestion = new ProviderIngestion({
+      store,
+      outbox,
+      engine: createBackendPolicyEngine(),
+      client: provider,
+      metadataIntervalMs: 0,
+      evidenceIntervalMs: 0,
+      now: () => new Date(current),
+      logger: { info: () => undefined, error: () => undefined },
+    });
+    provider.getPools = async (batch?: readonly string[]) => {
+      const poolAddress = batch?.[0] ?? "";
+      current += 1_000;
+      return metadataPayload(WSOL, USDC, poolAddress);
+    };
+
+    await ingestion.refreshMetadata();
+
+    const cached = (
+      ingestion as unknown as {
+        metadata: Map<string, { capturedAt: string }>;
+      }
+    ).metadata;
+    assert.equal(
+      cached.get("pool-000")?.capturedAt,
+      new Date(Date.parse(NOW) + 1_000).toISOString(),
+    );
+    assert.equal(
+      cached.get("pool-050")?.capturedAt,
+      new Date(Date.parse(NOW) + 2_000).toISOString(),
+    );
+  });
+
+  it("evaluates a replayable cycle inside the state transaction", () => {
+    const { store, outbox } = setup();
+    const originalTransaction = store.transaction.bind(store);
+    let inTransaction = false;
+    store.transaction = ((fn: () => unknown) =>
+      originalTransaction(() => {
+        inTransaction = true;
+        try {
+          return fn();
+        } finally {
+          inTransaction = false;
+        }
+      })) as typeof store.transaction;
+    const backendEngine = createBackendPolicyEngine();
+
+    enqueueReplayablePolicyCycle(
+      {
+        store,
+        outbox,
+        engine: (...args) => {
+          assert.equal(inTransaction, true);
+          return backendEngine(...args);
+        },
+        idFactory: () => "transactional",
+      },
+      policy(),
+      [],
+      new Date(NOW),
+    );
   });
 
   it("skips enqueue when the policy changes during publication", async () => {

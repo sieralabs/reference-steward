@@ -143,6 +143,29 @@ describe("replay service", () => {
     assert.equal(result.expected?.id, bundle.decision.id);
   });
 
+  it("preserves replay compatibility when the optional metadata deadline is absent", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const bundle = fixtureBundle();
+    seed(store, bundle);
+    const result = new ReplayService(
+      store,
+      evaluatorFor(bundle.decision),
+    ).replay(bundle.id);
+    assert.equal(result.ok, true);
+  });
+
+  it("rejects a malformed present metadata deadline", () => {
+    const store = new PlatformStore({ path: ":memory:" });
+    const bundle = fixtureBundle({ metadataDeadlineAt: "not-a-date" });
+    seed(store, bundle);
+    const result = new ReplayService(
+      store,
+      evaluatorFor(bundle.decision),
+    ).replay(bundle.id);
+    assert.equal(result.status, "invalid-bundle");
+    assert.ok(result.reasons.includes("invalid-bundle"));
+  });
+
   it("ignores generated decision id and timestamp", () => {
     const store = new PlatformStore({ path: ":memory:" });
     const bundle = fixtureBundle();

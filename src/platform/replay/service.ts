@@ -448,6 +448,31 @@ export class ReplayService {
       };
     }
 
+    if (
+      bundle.metadataDeadlineAt !== undefined &&
+      (typeof bundle.metadataDeadlineAt !== "string" ||
+        Number.isNaN(Date.parse(bundle.metadataDeadlineAt)))
+    ) {
+      const invalid = mismatch(
+        "invalid-bundle",
+        "bundle.metadataDeadlineAt",
+        undefined,
+        bundle.metadataDeadlineAt,
+        "Bundle metadataDeadlineAt must be a valid date",
+      );
+      return {
+        bundleId,
+        status: "invalid-bundle",
+        ok: false,
+        same: false,
+        evidenceHash: computedHash,
+        recordedEvidenceHash: recordedHash,
+        evidenceHashMatches,
+        mismatches: [...mismatches, invalid],
+        reasons: uniqueReasons([...mismatches, invalid]),
+      };
+    }
+
     const policy = bundle.policy;
     const observations = bundle.observations;
     const recordedDecision = bundle.decision as Decision | undefined;

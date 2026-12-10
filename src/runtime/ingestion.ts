@@ -122,34 +122,36 @@ export function enqueueReplayablePolicyCycle(
   policy: Policy,
   observations: Observation[],
   timestamp: Date = dependencies.now?.() ?? new Date(),
+  metadataDeadlineAt?: string,
 ): ReplayableCycle {
-  const initialRuntimeState = dependencies.store.getPolicyState(policy.id);
-  const result = validateEngineResult(
-    dependencies.engine(policy, initialRuntimeState, observations, timestamp),
-  );
-  const nextId = dependencies.idFactory ?? randomUUID;
-  const decision = decisionFromEngine(
-    policy.id,
-    result,
-    timestamp,
-    `dec:${policy.id}:${nextId()}`,
-    policy.version,
-  ) as import("../platform/types").Decision & {
-    initialRuntimeState: PolicyRuntimeState;
-  };
-  decision.initialRuntimeState = initialRuntimeState;
-  const bundle = {
-    id: `bundle:${decision.id}`,
-    policy,
-    observations,
-    decision,
-    initialRuntimeState,
-  } as EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
-  dependencies.store.transaction(() => {
+  return dependencies.store.transaction(() => {
+    const initialRuntimeState = dependencies.store.getPolicyState(policy.id);
+    const result = validateEngineResult(
+      dependencies.engine(policy, initialRuntimeState, observations, timestamp),
+    );
+    const nextId = dependencies.idFactory ?? randomUUID;
+    const decision = decisionFromEngine(
+      policy.id,
+      result,
+      timestamp,
+      `dec:${policy.id}:${nextId()}`,
+      policy.version,
+    ) as import("../platform/types").Decision & {
+      initialRuntimeState: PolicyRuntimeState;
+    };
+    decision.initialRuntimeState = initialRuntimeState;
+    const bundle = {
+      id: `bundle:${decision.id}`,
+      policy,
+      observations,
+      decision,
+      ...(metadataDeadlineAt ? { metadataDeadlineAt } : {}),
+      initialRuntimeState,
+    } as EvidenceBundle & { initialRuntimeState: PolicyRuntimeState };
     dependencies.store.putPolicyState(policy.id, result.state);
     dependencies.outbox.enqueue(decision, bundle);
+    return { decision, bundle, result };
   });
-  return { decision, bundle, result };
 }
 
 const DEFAULT_LOGGER: ProviderLogger = {
@@ -477,17 +479,20 @@ export class ProviderIngestion {
       this.lastMetadataAt = this.now().toISOString();
       return;
     }
-    const parsed: PoolMetadata[] = [];
+    const parsed: Array<{ metadata: PoolMetadata; capturedAt: string }> = [];
     for (let offset = 0; offset < addresses.length; offset += 50) {
       const batch = addresses.slice(offset, offset + 50);
-      parsed.push(...parsePoolMetadata(await this.client.getPools(batch)));
+      const payload = await this.client.getPools(batch);
+      const capturedAt = this.now().toISOString();
+      for (const metadata of parsePoolMetadata(payload)) {
+        parsed.push({ metadata, capturedAt });
+      }
     }
-    const capturedAt = this.now().toISOString();
     this.metadata.clear();
-    for (const pool of parsed) {
-      this.metadata.set(pool.poolAddress, { metadata: pool, capturedAt });
+    for (const item of parsed) {
+      this.metadata.set(item.metadata.poolAddress, item);
     }
-    this.lastMetadataAt = capturedAt;
+    this.lastMetadataAt = parsed.at(-1)?.capturedAt ?? this.now().toISOString();
     this.lastError = null;
   }
 
@@ -608,6 +613,16 @@ export class ProviderIngestion {
         item.metadataCaptureTimes.every((capturedAt) =>
           this.metadataIsFreshAt(capturedAt, publishedAt),
         );
+      const earliestMetadataCaptureAt = Math.min(
+        ...item.metadataCaptureTimes.map((capturedAt) =>
+          Date.parse(capturedAt),
+        ),
+      );
+      const metadataDeadlineAt = item.metadataCaptureTimes.length
+        ? new Date(
+            earliestMetadataCaptureAt + this.metadataMaxAgeMs,
+          ).toISOString()
+        : undefined;
       enqueueReplayablePolicyCycle(
         {
           store: this.store,
@@ -619,6 +634,7 @@ export class ProviderIngestion {
         item.policy,
         evidenceFresh ? item.observations : [],
         publishedAt,
+        metadataDeadlineAt,
       );
       enqueued += 1;
     }

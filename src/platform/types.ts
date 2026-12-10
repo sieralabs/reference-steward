@@ -118,6 +118,8 @@ export interface EvidenceBundle {
   policy: Policy;
   observations: Observation[];
   decision: Decision;
+  /** Absolute provider metadata freshness deadline, when captured. */
+  metadataDeadlineAt?: string;
   /** Runtime state before the decision was evaluated, when captured. */
   initialRuntimeState?: PolicyRuntimeState;
 }

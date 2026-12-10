@@ -69,4 +69,33 @@ describe("outbox restart recovery", () => {
       rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("fails closed when recovered live work has an expired metadata deadline", () => {
+    const dir = mkdtempSync(join(tmpdir(), "steward-outbox-deadline-"));
+    const path = join(dir, "outbox.sqlite");
+    try {
+      const first = new PlatformStore({ path });
+      first.putPolicy(POLICY);
+      const outbox = new OutboxService(first);
+      outbox.enqueue(DECISION, {
+        id: "bundle:d1-deadline",
+        policy: POLICY,
+        observations: [],
+        decision: DECISION,
+        metadataDeadlineAt: "2026-12-10T00:10:00.000Z",
+      });
+      first.close();
+
+      const recovered = new PlatformStore({ path });
+      const result = new OutboxService(recovered).drain(
+        "2026-12-10T00:10:00.001Z",
+      );
+      assert.equal(result.applied, 0);
+      assert.match(result.errors[0]?.error ?? "", /expired provider metadata/);
+      assert.equal(recovered.listRevisions("p").length, 0);
+      recovered.close();
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
