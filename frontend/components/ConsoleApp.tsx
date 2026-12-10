@@ -354,8 +354,10 @@ export function ConsoleApp() {
   const [tab, setTab] = useState<Tab>("overview");
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [simulationInvalidation, setSimulationInvalidation] = useState(0);
-  const [policyPersistenceNonce, setPolicyPersistenceNonce] = useState(0);
+  const [policyPersistence, setPolicyPersistence] = useState<{
+    id: string;
+    nonce: number;
+  } | null>(null);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
   const [sseNonce, setSseNonce] = useState(0);
   const stableFocusRef = useRef<HTMLButtonElement>(null);
@@ -794,11 +796,15 @@ export function ConsoleApp() {
                   ) : tab === "simulator" ? (
                     <SimulatorPanel
                       policy={selectedPolicy}
-                      invalidationKey={simulationInvalidation}
+                      invalidationKey={
+                        policyPersistence?.id === selectedPolicy.id
+                          ? policyPersistence.nonce
+                          : 0
+                      }
                     />
                   ) : (
                     <ReceiptPanel
-                      key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}:${policyPersistenceNonce}`}
+                      key={`${selectedPolicy.id}:${selectedPolicy.version ?? "draft"}:${policyPersistence?.id === selectedPolicy.id ? policyPersistence.nonce : 0}`}
                       policy={selectedPolicy}
                     />
                   )}
@@ -824,9 +830,11 @@ export function ConsoleApp() {
         <PolicyEditor
           policy={editor.mode === "edit" ? editor.policy : null}
           onClose={() => setEditor(null)}
-          onPersisted={() => {
-            setSimulationInvalidation((value) => value + 1);
-            setPolicyPersistenceNonce((value) => value + 1);
+          onPersisted={(policyId) => {
+            setPolicyPersistence((current) => ({
+              id: policyId,
+              nonce: (current?.nonce ?? 0) + 1,
+            }));
             void refreshAll();
           }}
           onSaved={() => {

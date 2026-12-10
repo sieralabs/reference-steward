@@ -99,7 +99,7 @@ export function PolicyEditor({
 }: {
   policy: Policy | null;
   onClose: () => void;
-  onPersisted: () => void;
+  onPersisted: (policyId: string) => void;
   onSaved: () => void;
 }) {
   const mode: Mode = policy ? "edit" : "create";
@@ -164,7 +164,7 @@ export function PolicyEditor({
     try {
       await feedClient.savePolicy(value, signature.trim(), mode);
       if (generation !== saveGeneration.current) return;
-      onPersisted();
+      onPersisted(String(value.id));
       if (!mountedRef.current) return;
       setMessage("The API accepted the signed policy version.");
       onSaved();
