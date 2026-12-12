@@ -553,8 +553,8 @@ export function PricingSection() {
 
 const FAQS = [
   {
-    q: "Why do some seeded pools show Unavailable right now?",
-    a: "Reference Steward fails closed by policy rule. For example, if a PumpSwap pool has zero recent on-chain trades inside the policy maxObservationAgeMs window, no synthetic or cached price is emitted — only active markets with fresh completed OHLCV candles and corroborated trades stay live.",
+    q: "How does Reference Steward prevent stale or spoofed long-tail prices?",
+    a: "Every policy enforces exact Base58 mint pairs, requires fresh completed OHLCV candles plus recent on-chain trades across independent approved DEX pools (2-pool corroboration for PUNCH/SOL, FARTCOIN/SOL, and wSOL/USDC), and fails closed to Unavailable if liquidity stalls.",
   },
   {
     q: "How does Reference Steward use the CoinGecko API?",

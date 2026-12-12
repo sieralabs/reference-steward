@@ -64,11 +64,40 @@ describe("runtime server", () => {
               poolAddress: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
               baseMint: "So11111111111111111111111111111111111111112",
               quoteMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-              dex: "fixture",
+              dex: "orca",
               fetchedAt: now,
               source: "fixture",
               trades: [
                 { id: "runtime-trade", price: 1.5, volume: 1, timestamp: now },
+              ],
+              candles: [
+                {
+                  timestamp: now,
+                  open: 1,
+                  high: 1.5,
+                  low: 1,
+                  close: 1.5,
+                  volume: 1,
+                  complete: true,
+                },
+              ],
+            },
+            {
+              id: "runtime-obs-2",
+              network: "solana",
+              poolAddress: "3ucNos4NbumPLZNWztqGHNFFgkHeRMBQAVemeeomsUxv",
+              baseMint: "So11111111111111111111111111111111111111112",
+              quoteMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+              dex: "raydium-clmm",
+              fetchedAt: now,
+              source: "fixture",
+              trades: [
+                {
+                  id: "runtime-trade-2",
+                  price: 1.5,
+                  volume: 1,
+                  timestamp: now,
+                },
               ],
               candles: [
                 {
