@@ -8,6 +8,7 @@ import { formatTimestamp } from "../lib/format";
 import { ErrorNote, State } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 
 function defaultPolicyPrice(policyId: string): number {
   if (policyId.includes("punch")) return 0.0025;
@@ -218,7 +219,7 @@ export function SimulatorPanel({
   };
 
   return (
-    <section className="space-y-4">
+    <Card className="p-5 bg-[#1b1b1b] space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">
           Dry-run policy simulator
@@ -374,6 +375,6 @@ export function SimulatorPanel({
           No simulation has run for this observation draft.
         </p>
       ) : null}
-    </section>
+    </Card>
   );
 }
