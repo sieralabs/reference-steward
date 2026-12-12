@@ -13,7 +13,9 @@ const REPOSITORY_BUILD_COMMANDS = [
   "pnpm --filter @reference-steward/mcp build",
 ].join("\n");
 
-const APPLICATION_INSTALL_COMMANDS = [
+const NPM_INSTALL_COMMAND = "npm install @reference-steward/sdk";
+
+const LOCAL_APPLICATION_INSTALL_COMMANDS = [
   "cd /path/to/your-application",
   "npm install /path/to/reference-steward/packages/sdk",
 ].join("\n");
@@ -21,7 +23,9 @@ const APPLICATION_INSTALL_COMMANDS = [
 const QUICKSTART_CODE = [
   'import { ReferenceStewardClient } from "@reference-steward/sdk";',
   "",
-  "const client = new ReferenceStewardClient();",
+  "const client = new ReferenceStewardClient({",
+  '  baseUrl: "https://steward.sieralabs.com",',
+  "});",
   "",
   "const health = await client.health();",
   "console.log(",
@@ -287,23 +291,26 @@ export function SdkMcpTutorial() {
         </section>
 
         <div className="mt-8 space-y-6">
-          <StepCard
-            index="01 / Install"
-            icon={Package}
-            title="Build and install the SDK"
-          >
+          <StepCard index="01 / Install" icon={Package} title="Install the SDK">
             <p className="text-sm leading-relaxed text-[#979797]">
-              The package is not published to npm yet. Build it from the
-              repository, then install the local package in your application.
-              The SDK has no runtime dependencies; Node.js 22+ is recommended.
+              Install the published typed SDK package in your application. The
+              SDK has no runtime dependencies; Node.js 22+ is required.
+            </p>
+            <CodeBlock
+              title="terminal · install published sdk"
+              code={NPM_INSTALL_COMMAND}
+            />
+            <p className="text-sm leading-relaxed text-[#979797]">
+              Alternative for source development: clone the repository, build
+              both workspace packages, then install the local SDK path.
             </p>
             <CodeBlock
               title="terminal · clone and build packages"
               code={REPOSITORY_BUILD_COMMANDS}
             />
             <CodeBlock
-              title="terminal · install sdk in your application"
-              code={APPLICATION_INSTALL_COMMANDS}
+              title="terminal · install local sdk source build"
+              code={LOCAL_APPLICATION_INSTALL_COMMANDS}
             />
           </StepCard>
 

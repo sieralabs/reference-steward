@@ -58,4 +58,8 @@ export class StewardScheduler {
   get isRunning(): boolean {
     return this.running !== undefined;
   }
+
+  get isScheduled(): boolean {
+    return this.timer !== undefined;
+  }
 }

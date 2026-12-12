@@ -86,7 +86,14 @@ export interface HealthResponse {
   };
   provider?: {
     enabled: boolean;
+    /** True only while a periodic metadata/evidence cycle is actively executing. */
     running?: boolean;
+    /** Provider ingestion runs periodic cycles rather than a continuous stream. */
+    mode?: string;
+    /** Current periodic execution state, for example waiting-for-next-cycle. */
+    status?: string;
+    metadataPollIntervalMs?: number;
+    evidencePollIntervalMs?: number;
     lastMetadataAt?: string | null;
     lastEvidenceAt?: string | null;
     lastError?: string | null;

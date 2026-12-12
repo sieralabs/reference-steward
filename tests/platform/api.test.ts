@@ -110,6 +110,19 @@ describe("platform API", () => {
       fixtureOnly: true,
       engine: engine(),
       heartbeatMs: 50,
+      providerStatus: () => ({
+        enabled: true,
+        running: false,
+        mode: "scheduled",
+        status: "waiting-for-next-cycle",
+        metadataPollIntervalMs: 60_000,
+        evidencePollIntervalMs: 120_000,
+        lastMetadataAt: null,
+        lastEvidenceAt: null,
+        lastError: null,
+        lastDecisions: 0,
+        rateBudget: null,
+      }),
       now: () => new Date("2026-12-10T00:00:00.000Z"),
       idFactory: () => `id-${++counter}`,
     });
@@ -167,6 +180,10 @@ describe("platform API", () => {
     assert.equal(health.body.ok, true);
     assert.equal(health.body.fixtureOnly, true);
     assert.equal(health.body.database.ok, true);
+    assert.equal(health.body.provider.mode, "scheduled");
+    assert.equal(health.body.provider.status, "waiting-for-next-cycle");
+    assert.equal(health.body.provider.metadataPollIntervalMs, 60_000);
+    assert.equal(health.body.provider.evidencePollIntervalMs, 120_000);
 
     const wrong = await fetch(`${baseUrl}/health`, { method: "POST" });
     assert.equal(wrong.status, 405);
@@ -398,6 +415,13 @@ describe("platform API", () => {
     assert.match(openapiRes.headers.get("content-type") ?? "", /yaml/);
     const openapiText = await openapiRes.text();
     assert.match(openapiText, /^openapi: 3\.1\.0/m);
+    assert.match(openapiText, /ProviderStatus:/);
+    assert.match(
+      openapiText,
+      /mode:\n\s+type: string\n\s+enum:\n\s+- scheduled/,
+    );
+    assert.match(openapiText, /metadataPollIntervalMs:/);
+    assert.match(openapiText, /evidencePollIntervalMs:/);
     assert.match(openapiText, /\/feed\/\{id\}:/);
     assert.match(openapiText, /\/policies\/\{id\}\/simulate:/);
     assert.match(openapiText, /requestBody:/);
