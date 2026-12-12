@@ -1,3 +1,5 @@
+export * from "./api.js";
+
 export type FeedStatus = "live" | "unavailable";
 
 export type FeedClientState = "idle" | "live" | "unavailable" | "error";
