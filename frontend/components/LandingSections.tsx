@@ -420,7 +420,7 @@ const PRICING_TIERS = [
     highlight: false,
     features: [
       "Public feed & lineage JSON",
-      "Real-time SSE revision stream",
+      "SSE revision stream (~4m poll)",
       "Self-serve API key via SIWS",
     ],
     cta: "Start free",
@@ -554,7 +554,7 @@ export function PricingSection() {
 const FAQS = [
   {
     q: "How does Reference Steward prevent stale or spoofed long-tail prices?",
-    a: "Every policy enforces exact Base58 mint pairs, requires fresh completed OHLCV candles plus recent on-chain trades across independent approved DEX pools (2-pool corroboration for PUNCH/SOL, FARTCOIN/SOL, and wSOL/USDC), and fails closed to Unavailable if liquidity stalls.",
+    a: "Every policy enforces exact Base58 mint pairs, requires fresh completed OHLCV candles plus recent on-chain trades across independent approved DEX pools (2-pool corroboration for PUNCH/SOL, FARTCOIN/SOL, WIF/SOL, and wSOL/USDC), and fails closed to Unavailable if liquidity stalls.",
   },
   {
     q: "How does Reference Steward use the CoinGecko API?",

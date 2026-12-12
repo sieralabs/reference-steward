@@ -552,7 +552,11 @@ export function DashboardClient() {
                     <div className="flex items-center justify-between gap-2">
                       <strong className="text-white">{plan.name}</strong>
                       <span className="font-mono text-[#d6adf2]">
-                        {plan.priceUsdc} USDC
+                        {plan.id === "sandbox"
+                          ? "0 USDC / free"
+                          : plan.id === "trial"
+                            ? "0 USDC / 14d"
+                            : `${plan.priceUsdc} USDC / mo`}
                       </span>
                     </div>
                     <div className="text-[#979797]">
