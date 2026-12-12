@@ -41,7 +41,7 @@ const observationSchema = z.object({
     .min(32)
     .describe("Approved pool address from the policy"),
   dex: z.string().optional(),
-  fetchedAt: z.string().datetime().optional(),
+  fetchedAt: z.string().datetime({ offset: true }).optional(),
   source: z.string().optional(),
   priceUsd: z.number().finite().optional(),
   completeCandles: z.number().int().min(0).max(500).optional(),
@@ -113,10 +113,13 @@ server.registerTool(
   {
     title: "Dry-run policy guardrails",
     description:
-      "Post a synthetic observation to the non-mutating policy simulator and return the resulting guardrail decision. The live implemented endpoint is POST /policies/{id}/simulate.",
+      "Post one synthetic observation or an array of corroborating observations to the non-mutating policy simulator and return the resulting guardrail decision. The live implemented endpoint is POST /policies/{id}/simulate.",
     inputSchema: {
       policyId: policyIdSchema,
-      observation: observationSchema,
+      observation: z.union([
+        observationSchema,
+        z.array(observationSchema).min(1).max(500),
+      ]),
     },
   },
   async ({ policyId, observation }) =>
