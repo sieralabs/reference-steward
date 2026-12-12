@@ -14,13 +14,15 @@ It wraps only operations that exist in the deployed service:
 
 ## Install
 
+Once the package is published to npm, install it in your application:
+
 ```bash
 npm install @reference-steward/sdk
 ```
 
 The SDK has no runtime dependencies. Node.js 22+ is required.
 
-To work from the repository instead of the published npm package, build and install the local package:
+Until publication, or to work from the repository instead of the published npm package, build and install the local package:
 
 ```bash
 git clone https://github.com/sieralabs/reference-steward.git

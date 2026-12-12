@@ -293,8 +293,10 @@ export function SdkMcpTutorial() {
         <div className="mt-8 space-y-6">
           <StepCard index="01 / Install" icon={Package} title="Install the SDK">
             <p className="text-sm leading-relaxed text-[#979797]">
-              Install the published typed SDK package in your application. The
-              SDK has no runtime dependencies; Node.js 22+ is required.
+              Once the package is published to npm, install the typed SDK in
+              your application. The SDK has no runtime dependencies; Node.js 22+
+              is required. Before publication, use the source-build alternative
+              below.
             </p>
             <CodeBlock
               title="terminal · install published sdk"
