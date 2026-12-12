@@ -201,6 +201,21 @@ CREATE UNIQUE INDEX IF NOT EXISTS billing_orders_tx_unique
   WHERE tx_signature IS NOT NULL;
 `,
   },
+  {
+    version: 6,
+    sql: `
+CREATE TABLE IF NOT EXISTS receipt_anchors(
+  receipt_id TEXT PRIMARY KEY,
+  memo_signature TEXT NOT NULL,
+  memo_status TEXT NOT NULL,
+  explorer_url TEXT NOT NULL,
+  slot INTEGER,
+  verified_at TEXT,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS receipt_anchors_status ON receipt_anchors(memo_status);
+`,
+  },
 ];
 
 /**

@@ -132,7 +132,10 @@ describe("SQLite persistence", () => {
           journal_mode: string;
         }>;
         assert.equal(journal[0]?.journal_mode, "wal");
-        assert.deepEqual(appliedMigrationVersions(observer), [1, 2, 3, 4, 5]);
+        assert.deepEqual(
+          appliedMigrationVersions(observer),
+          [1, 2, 3, 4, 5, 6],
+        );
         assert.throws(
           () => observer.prepare("UPDATE observations SET body = ?").run("{}"),
           /append-only/,

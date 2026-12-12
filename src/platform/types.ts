@@ -122,6 +122,16 @@ export interface Receipt {
   createdAt: string;
 }
 
+export interface ReceiptAnchor {
+  receiptId: string;
+  memoSignature: string;
+  memoStatus: Receipt["memoStatus"];
+  explorerUrl: string;
+  slot?: number;
+  verifiedAt?: string;
+  updatedAt: string;
+}
+
 export interface EvidenceBundle {
   id: string;
   policy: Policy;

@@ -4,7 +4,10 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "vitest";
-import { verifyPolicySignature } from "../../src/platform/api/signature";
+import {
+  verifyPolicySignature,
+  verifyRevisionSignature,
+} from "../../src/platform/api/signature";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
 
 describe("operator Ed25519 signer runtime", () => {
@@ -44,6 +47,15 @@ describe("operator Ed25519 signer runtime", () => {
           verifyPolicySignature(policy, { allowFixtureSigner: false }),
           true,
         );
+        const revision = runtime.store.currentRevision(policy.id);
+        assert.ok(revision?.signature);
+        assert.equal(
+          verifyRevisionSignature(revision, policy.signerPublicKey),
+          true,
+        );
+        const decision = runtime.store.getDecision(revision.decisionId);
+        assert.ok(decision);
+        assert.equal(decision.reason.includes("Demo seed"), false);
       }
     } finally {
       if (runtime) await runtime.shutdown();

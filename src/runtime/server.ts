@@ -8,14 +8,21 @@ import {
   createApiServer,
   RequestHandler,
 } from "../platform/api/server";
+import { signRevisionPayload } from "../platform/api/signature";
 import { PlatformStore, resolveDatabasePath } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
 import { StewardScheduler } from "../platform/scheduler/service";
+import {
+  createSolanaMemoRpcClient,
+  createSolanaMemoSubmitter,
+  loadSolanaKeypairFile,
+  MemoAnchorCoordinator,
+} from "../platform/solana/memo-rpc";
 import { envFlag, envInteger, envString, loadEnvFile } from "./env";
 import { ProviderIngestion } from "./ingestion";
 import { createBackendPolicyEngine } from "./policy-engine";
-import { seedDemoPolicies } from "./seed";
+import { ed25519SignerFromPem, seedDemoPolicies } from "./seed";
 
 export interface RuntimeLogger {
   info(message: string): void;
@@ -76,7 +83,10 @@ export async function startRuntime(
   const fixtureSignerSecret = env.STEWARD_FIXTURE_SIGNER_SECRET;
   const operatorPrivateKeyPem =
     env.STEWARD_OPERATOR_PRIVATE_KEY?.replace(/\\n/g, "\n").trim() || undefined;
-  const hasOperatorSigner = Boolean(operatorPrivateKeyPem);
+  const operatorSigner = operatorPrivateKeyPem
+    ? ed25519SignerFromPem(operatorPrivateKeyPem)
+    : undefined;
+  const hasOperatorSigner = Boolean(operatorSigner);
   const allowFixtureSigner =
     !hasOperatorSigner &&
     (seedDemo ||
@@ -143,11 +153,58 @@ export async function startRuntime(
           ? new Set(ingestionPolicyIds)
           : undefined
       : new Set(ingestionPolicyIds);
+  const memoKeypairPath = env.STEWARD_MEMO_KEYPAIR_PATH?.trim() || undefined;
+  const memoCluster = envString(env, "STEWARD_MEMO_CLUSTER", "devnet");
+  const memoRpcUrl = envString(
+    env,
+    "STEWARD_MEMO_RPC_URL",
+    "https://api.devnet.solana.com",
+  );
+  let memoCoordinator: MemoAnchorCoordinator | undefined;
+  if (
+    memoKeypairPath &&
+    !envFlag(env, "PROVIDER_NETWORK_DISABLED") &&
+    existsSync(memoKeypairPath)
+  ) {
+    try {
+      const memoSigner = loadSolanaKeypairFile(memoKeypairPath);
+      const memoRpc = createSolanaMemoRpcClient(memoRpcUrl);
+      const memoSubmitter = createSolanaMemoSubmitter(memoRpc, memoSigner);
+      memoCoordinator = new MemoAnchorCoordinator({
+        store,
+        rpc: memoRpc,
+        submitter: memoSubmitter,
+        cluster: memoCluster,
+        logger,
+      });
+      logger.info(
+        `solana memo anchoring enabled (${memoCluster}, signer: ${memoSigner.publicKeyBase58})`,
+      );
+    } catch (error) {
+      logger.error(`solana memo signer disabled: ${messageOf(error)}`);
+    }
+  }
+
   const outbox = new OutboxService(store, {
     ...(liveAdmissionIds
       ? {
           livePolicyAdmitted: (policyId: string) =>
             liveAdmissionIds.has(policyId),
+        }
+      : {}),
+    ...(operatorSigner
+      ? {
+          signRevision: (revision) =>
+            signRevisionPayload(revision, operatorSigner.privateKey),
+        }
+      : {}),
+    ...(memoCoordinator
+      ? {
+          onApplied: (outcome) => {
+            if (outcome.receipt) {
+              memoCoordinator?.anchorReceipt(outcome.receipt);
+            }
+          },
         }
       : {}),
   });
@@ -262,12 +319,14 @@ export async function startRuntime(
   });
   scheduler.start();
   ingestion?.start();
+  memoCoordinator?.anchorLatestPolicies();
 
   let closing: Promise<void> | undefined;
   const shutdown = (): Promise<void> => {
     closing ??= (async () => {
       await ingestion?.stopAndDrain();
       await scheduler.stopAndDrain();
+      await memoCoordinator?.stopAndDrain();
       await server.shutdown();
       if (nextApp?.close) {
         try {
