@@ -400,6 +400,8 @@ describe("platform API", () => {
     assert.match(openapiText, /^openapi: 3\.1\.0/m);
     assert.match(openapiText, /\/feed\/\{id\}:/);
     assert.match(openapiText, /\/policies\/\{id\}\/simulate:/);
+    assert.match(openapiText, /requestBody:/);
+    assert.match(openapiText, /name: observation\n\s+in: query/);
     assert.doesNotMatch(openapiText, /\/feed\/\{id\}\/simulate:/);
     assert.doesNotMatch(openapiText, /\/v1\//);
 

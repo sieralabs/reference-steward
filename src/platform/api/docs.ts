@@ -89,6 +89,35 @@ paths:
           required: true
           schema:
             type: string
+        - name: observation
+          in: query
+          required: false
+          schema:
+            type: string
+          description: JSON-encoded pool observation; alternative to a request body
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              description: Observation payload; canonical form is an object with an observations array, while a single observation object or array is also accepted
+              anyOf:
+                - type: object
+                  properties:
+                    observation:
+                      type: object
+                      description: One pool observation
+                    observations:
+                      type: array
+                      minItems: 1
+                      maxItems: 500
+                      items:
+                        type: object
+                - type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    type: object
       responses:
         "200":
           description: Resulting decision action without mutating durable state
