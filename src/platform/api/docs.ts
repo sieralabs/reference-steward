@@ -80,18 +80,59 @@ paths:
       responses:
         "200":
           description: Ordered list of decisions and revisions
-  /feed/{id}/simulate:
+  /policies/{id}/simulate:
     post:
       summary: Dry-run a synthetic pool observation against policy guardrails
+      description: Requires either a nonempty JSON-encoded observation query parameter or a JSON request body containing an observation payload
       parameters:
         - name: id
           in: path
           required: true
           schema:
             type: string
+        - name: observation
+          in: query
+          required: false
+          schema:
+            type: string
+          description: JSON-encoded pool observation; alternative to a request body
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              description: Observation payload; canonical form is an object with an observations array, while a single observation object or array is also accepted
+              anyOf:
+                - type: object
+                  required:
+                    - observation
+                  not:
+                    required:
+                      - observations
+                  properties:
+                    observation:
+                      $ref: "#/components/schemas/SimulationObservation"
+                - type: object
+                  required:
+                    - observations
+                  properties:
+                    observations:
+                      type: array
+                      minItems: 1
+                      maxItems: 500
+                      items:
+                        $ref: "#/components/schemas/SimulationObservation"
+                - $ref: "#/components/schemas/SimulationObservation"
+                - type: array
+                  minItems: 1
+                  maxItems: 500
+                  items:
+                    $ref: "#/components/schemas/SimulationObservation"
       responses:
         "200":
           description: Resulting decision action without mutating durable state
+        "400":
+          description: Missing or invalid observation input
   /receipt/latest:
     get:
       summary: Retrieve the most recent evidence receipt (filterable by ?policyId)
@@ -152,6 +193,70 @@ paths:
       responses:
         "200":
           description: Plain-text llms.txt reference
+components:
+  schemas:
+    SimulationObservation:
+      type: object
+      required:
+        - id
+        - baseMint
+        - quoteMint
+        - poolAddress
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: \\S
+        network:
+          type: string
+          enum:
+            - solana
+          default: solana
+        baseMint:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: \\S
+          description: Base token mint; must differ from quoteMint after trimming
+        quoteMint:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: \\S
+          description: Quote token mint; must differ from baseMint after trimming
+        poolAddress:
+          type: string
+          minLength: 1
+          maxLength: 256
+          pattern: \\S
+        dex:
+          type: string
+          maxLength: 64
+          pattern: \\S
+          default: unknown
+        source:
+          type: string
+          maxLength: 64
+          pattern: \\S
+          default: captured
+        fetchedAt:
+          type: string
+          format: date-time
+        priceUsd:
+          type: number
+        completeCandles:
+          type: integer
+          minimum: 0
+          maximum: 500
+        trades:
+          type: array
+          items:
+            type: object
+        candles:
+          type: array
+          items:
+            type: object
 `;
 
 export const LLMS_TXT = `# Reference Steward
@@ -176,7 +281,7 @@ Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onch
 - \`POST /policies\` — Submit a newly versioned Ed25519-signed policy draft.
 - \`GET /feed/{id}\` — Latest feed revision (\`status\`, \`priceUsd\`, \`activePoolAddress\`, \`evidenceHash\`, \`signature\`).
 - \`GET /feed/{id}/history\` — Revision & decision history.
-- \`POST /feed/{id}/simulate\` — Non-mutating guardrail dry-run simulator.
+- \`POST /policies/{id}/simulate\` — Non-mutating guardrail dry-run simulator.
 - \`GET /receipt/latest\` — Latest evidence receipt (supports optional \`?policyId=\`) + Solana Devnet Memo proof.
 - \`GET /receipt/{id}\` — Cryptographic evidence bundle + Solana Devnet Memo transaction signature & explorer URL.
 - \`GET /lineage/{id}\` — Full lineage from CoinGecko pool observations -> decision -> signed revision -> Devnet Memo receipt.

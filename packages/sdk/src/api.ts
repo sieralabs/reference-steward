@@ -197,13 +197,7 @@ export class ReferenceStewardClient {
     return receipt;
   }
 
-  /**
-   * POST /policies/{id}/simulate — non-mutating guardrail dry-run.
-   *
-   * The repository OpenAPI document currently labels this operation
-   * /feed/{id}/simulate, but the live implemented endpoint that responds is
-   * /policies/{id}/simulate; this client intentionally calls the real route.
-   */
+  /** POST /policies/{id}/simulate — non-mutating guardrail dry-run. */
   simulate(
     policyId: string,
     observation: SimulationObservationInput | SimulationObservationInput[],

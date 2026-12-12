@@ -71,3 +71,9 @@ Receipts store the evidence bundle and hash at decision time. The Memo verifier 
 ## Production deployment
 
 Follow [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md). The systemd unit runs the absolute `tsx` binary from the deployed `node_modules`, uses the environment file, and grants write access only to `data/` and the Next cache. Verify HTTPS and SSE through the reverse proxy after every deploy.
+
+2026-12-12 19:19 WIB — [reference-steward] [docs] — aligned simulator route documentation, removed stale tutorial route note, verified local page and live documented endpoints — passed.
+2026-12-12 19:30 WIB — [reference-steward] [docs] — documented simulator observation payloads and query alternative, verified formatting, types, and tests — passed.
+2026-12-12 19:34 WIB — [reference-steward] [docs] — constrained simulator observation schema to required live API fields, verified formatting, types, and tests — passed.
+2026-12-12 19:39 WIB — [reference-steward] [docs] — documented required simulator input alternatives and missing-input response, verified formatting, types, and tests — passed.
+2026-12-12 19:45 WIB — [reference-steward] [docs] — aligned simulator schema validation details with live input constraints, verified formatting, types, and tests — passed.

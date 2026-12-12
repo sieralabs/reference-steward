@@ -12,8 +12,6 @@ It wraps only operations that exist in the deployed service:
 | `latestReceipt(policyId?)`        | `GET /receipt/latest`          | Latest evidence receipt, optionally filtered by policy |
 | `simulate(policyId, observation)` | `POST /policies/{id}/simulate` | Non-mutating guardrail dry-run                         |
 
-> Simulator route note: `openapi.yaml` currently labels the simulator as `/feed/{id}/simulate`, but that route returns 404 on the live service. The implemented non-mutating route is `POST /policies/{id}/simulate`, so the SDK uses the real responding route.
-
 ## Install
 
 The package is not published to npm yet. Build it from the repository, then install it locally in your project:
