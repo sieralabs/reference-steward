@@ -9,11 +9,11 @@ const REPOSITORY_BUILD_COMMANDS = [
   "git clone https://github.com/sieralabs/reference-steward.git",
   "cd reference-steward",
   "pnpm install --frozen-lockfile",
-  "pnpm --filter @reference-steward/sdk build",
+  "pnpm --filter @sieralabssteward/sdk build",
   "pnpm --filter @reference-steward/mcp build",
 ].join("\n");
 
-const NPM_INSTALL_COMMAND = "npm install @reference-steward/sdk";
+const NPM_INSTALL_COMMAND = "npm install @sieralabssteward/sdk";
 
 const LOCAL_APPLICATION_INSTALL_COMMANDS = [
   "cd /path/to/your-application",
@@ -21,7 +21,7 @@ const LOCAL_APPLICATION_INSTALL_COMMANDS = [
 ].join("\n");
 
 const QUICKSTART_CODE = [
-  'import { ReferenceStewardClient } from "@reference-steward/sdk";',
+  'import { ReferenceStewardClient } from "@sieralabssteward/sdk";',
   "",
   "const client = new ReferenceStewardClient({",
   '  baseUrl: "https://steward.sieralabs.com",',
@@ -48,7 +48,7 @@ const QUICKSTART_CODE = [
 ].join("\n");
 
 const SIMULATOR_CODE = [
-  'import { ReferenceStewardClient } from "@reference-steward/sdk";',
+  'import { ReferenceStewardClient } from "@sieralabssteward/sdk";',
   "",
   "const client = new ReferenceStewardClient();",
   "const policy = await client",
@@ -293,10 +293,13 @@ export function SdkMcpTutorial() {
         <div className="mt-8 space-y-6">
           <StepCard index="01 / Install" icon={Package} title="Install the SDK">
             <p className="text-sm leading-relaxed text-[#979797]">
-              Once the package is published to npm, install the typed SDK in
-              your application. The SDK has no runtime dependencies; Node.js 22+
-              is required. Before publication, use the source-build alternative
-              below.
+              Install the published{" "}
+              <code className="font-mono text-[#dcdcdc]">
+                @sieralabssteward/sdk
+              </code>{" "}
+              package directly from npm. The SDK has no runtime dependencies;
+              Node.js 22+ is required. You can also build both workspace
+              packages from source below.
             </p>
             <CodeBlock
               title="terminal · install published sdk"

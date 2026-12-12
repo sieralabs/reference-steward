@@ -58,6 +58,7 @@ Built by **SIERA Labs** for the **Superteam × CoinGecko Track**, **Reference St
 | :--------------------------------------- | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
 | **Operator Console**                     | [steward.sieralabs.com](https://steward.sieralabs.com)                                 | Signed policy registry, live feed overview, dry-run policy simulator, lineage drawer & downstream embed preview |
 | **Developer Dashboard (`/dashboard`)**   | [steward.sieralabs.com/dashboard](https://steward.sieralabs.com/dashboard)             | Passwordless Ed25519 SIWS login, self-serve API key issuance, monthly usage telemetry & Mainnet USDC checkout   |
+| **SDK + MCP Tutorial (`/sdk-mcp`)**      | [steward.sieralabs.com/sdk-mcp](https://steward.sieralabs.com/sdk-mcp)                 | TypeScript SDK (`@sieralabssteward/sdk`) quickstart & stdio MCP server setup                                    |
 | **Publisher Embed (`/embed/:policyId`)** | [steward.sieralabs.com/embed/wsol-usdc](https://steward.sieralabs.com/embed/wsol-usdc) | Drop-in iframe widget synchronized with the shared revision store and SSE stream                                |
 | **Feed & Lineage API**                   | [steward.sieralabs.com/policies](https://steward.sieralabs.com/policies)               | Machine-readable signed policies, `/feed/:id`, `/feed/:id/history`, `/lineage/:id`, and `/receipt/:id`          |
 | **Live Health & Rate Budget**            | [steward.sieralabs.com/health](https://steward.sieralabs.com/health)                   | SQLite counts, CoinGecko rolling 30-day rate ledger budget, and autonomous ingestion timestamps                 |
@@ -149,6 +150,27 @@ Metered requests accept `x-api-key: stwd_live_...` and emit `x-steward-tier`, `x
        ├──► /api/dashboard/* & /api/billing/* (Ed25519 SIWS + Mainnet USDC)
        └──► frontend/ (Next.js 16 + shadcn/ui Console, /embed/:id, /dashboard)
 ```
+
+---
+
+## TypeScript SDK & MCP Server
+
+Install the published SDK directly from npm:
+
+```bash
+npm install @sieralabssteward/sdk
+```
+
+```ts
+import { ReferenceStewardClient } from "@sieralabssteward/sdk";
+
+const client = new ReferenceStewardClient({
+  baseUrl: "https://steward.sieralabs.com",
+});
+const feeds = await client.listFeeds();
+```
+
+Full interactive tutorial at [`steward.sieralabs.com/sdk-mcp`](https://steward.sieralabs.com/sdk-mcp), plus package docs in [`packages/sdk/`](packages/sdk/README.md) and [`packages/mcp/`](packages/mcp/README.md).
 
 ---
 

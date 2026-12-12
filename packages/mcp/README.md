@@ -1,6 +1,6 @@
 # Reference Steward MCP server
 
-Stdio MCP server exposing the public Reference Steward read operations and non-mutating simulator through MCP tools. It uses `@reference-steward/sdk` and defaults to the live service at `https://steward.sieralabs.com`.
+Stdio MCP server exposing the public Reference Steward read operations and non-mutating simulator through MCP tools. It uses `@sieralabssteward/sdk` and defaults to the live service at `https://steward.sieralabs.com`.
 
 ## Build and run
 
@@ -8,7 +8,7 @@ Stdio MCP server exposing the public Reference Steward read operations and non-m
 git clone https://github.com/sieralabs/reference-steward.git
 cd reference-steward
 pnpm install --frozen-lockfile
-pnpm --filter @reference-steward/sdk build
+pnpm --filter @sieralabssteward/sdk build
 pnpm --filter @reference-steward/mcp build
 
 node packages/mcp/dist/index.js
