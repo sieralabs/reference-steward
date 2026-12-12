@@ -62,7 +62,9 @@ describe("runtime server", () => {
       });
       const health = await fetch(`http://127.0.0.1:${runtime.port}/health`);
       assert.equal(health.status, 200);
-      assert.equal((await health.json()).provider.enabled, false);
+      const healthBody = await health.json();
+      assert.equal(healthBody.provider.enabled, false);
+      assert.equal(healthBody.provider.name, "coingecko");
       await runtime.shutdown();
       runtime = undefined;
     } finally {

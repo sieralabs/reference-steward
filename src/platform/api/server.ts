@@ -758,7 +758,10 @@ export function createApiServer(
       uptimeSeconds: Math.floor(process.uptime()),
       database: { ok: databaseOk, engine: "sqlite" },
       counts: databaseOk ? store.counts() : undefined,
-      provider: options.providerStatus?.() ?? { enabled: false },
+      provider: options.providerStatus?.() ?? {
+        enabled: false,
+        name: "coingecko",
+      },
       timestamp: now().toISOString(),
     };
   }

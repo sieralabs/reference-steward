@@ -86,6 +86,8 @@ export interface HealthResponse {
   };
   provider?: {
     enabled: boolean;
+    /** Stable machine-readable provider identifier, for example coingecko. */
+    name?: string;
     /** True only while a periodic metadata/evidence cycle is actively executing. */
     running?: boolean;
     /** Provider ingestion runs periodic cycles rather than a continuous stream. */

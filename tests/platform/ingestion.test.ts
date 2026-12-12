@@ -169,6 +169,7 @@ describe("CoinGecko ingestion", () => {
 
     const stopped = ingestion.status();
     assert.equal(stopped.enabled, true);
+    assert.equal(stopped.name, "coingecko");
     assert.equal(stopped.running, false);
     assert.equal(stopped.mode, "scheduled");
     assert.equal(stopped.status, "stopped");

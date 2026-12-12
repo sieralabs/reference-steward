@@ -210,10 +210,16 @@ components:
       type: object
       required:
         - enabled
+        - name
       properties:
         enabled:
           type: boolean
           description: Whether provider ingestion is configured for this runtime
+        name:
+          type: string
+          enum:
+            - coingecko
+          description: Stable machine-readable provider identifier
         running:
           type: boolean
           description: True only while a metadata or evidence cycle is actively executing; false between scheduled cycles
@@ -336,6 +342,10 @@ export const LLMS_TXT = `# Reference Steward
 Host: https://steward.sieralabs.com
 Repository: https://github.com/sieralabs/reference-steward
 OpenAPI: https://steward.sieralabs.com/openapi.yaml
+
+## TypeScript SDK
+- Install: \`npm install @sieralabssteward/sdk\`
+- Usage: \`import { ReferenceStewardClient } from "@sieralabssteward/sdk"; const client = new ReferenceStewardClient({ baseUrl: "https://steward.sieralabs.com" })\`
 
 ## What Reference Steward Does
 Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onchain API, enforces strict exact-mint identity checks, N-pool corroboration, and hysteresis before publishing or switching a feed revision, and signs both policies and revisions with Ed25519. Each published or held decision's deterministic evidence hash is anchored on Solana Devnet via SPL Memo.

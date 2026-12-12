@@ -9,7 +9,7 @@ git clone https://github.com/sieralabs/reference-steward.git
 cd reference-steward
 pnpm install --frozen-lockfile
 pnpm --filter @sieralabssteward/sdk build
-pnpm --filter @reference-steward/mcp build
+pnpm --filter @sieralabssteward/mcp build
 
 node packages/mcp/dist/index.js
 ```

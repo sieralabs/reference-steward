@@ -80,3 +80,7 @@ Follow [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md). The systemd unit runs the absol
 2026-12-12 21:42 WIB — [reference-steward] [health] — clarified provider ingestion as scheduled periodic execution with mode, cycle state, and poll intervals — passed.
 2026-12-12 21:42 WIB — [reference-steward] [sdk] — prepared @reference-steward/sdk for public npm publishing and updated SDK tutorial installation guidance — passed.
 2026-12-12 21:47 WIB — [reference-steward] [verification] — verified build, tests, local health and sdk-mcp endpoints, live SDK quickstart, and npm pack dry-run — passed.
+2026-12-12 23:57 WIB — [mcp] — renamed the MCP workspace package to @sieralabssteward/mcp and aligned tutorial references — passed.
+2026-12-12 23:57 WIB — [health] — added the stable CoinGecko provider identifier to health responses and API documentation — passed.
+2026-12-12 23:57 WIB — [llms] — documented @sieralabssteward/sdk installation and one-line client usage in llms.txt — passed.
+2026-12-12 23:57 WIB — [verification] — verified tests, build, local health and sdk-mcp endpoints, and clean-clone workspace commands — passed.
