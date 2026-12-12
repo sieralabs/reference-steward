@@ -16,22 +16,22 @@ function memoCopy(status: Receipt["memoStatus"]): {
 } {
   if (status === "verified") {
     return {
-      title: "Memo verified",
+      title: "Solana Devnet Memo verified",
       detail:
-        "The receipt API reports a verified Solana Memo anchor for this evidence hash.",
+        "The receipt API reports a finalized Solana Devnet Memo anchor for this evidence hash.",
     };
   }
   if (status === "not-verified") {
     return {
-      title: "Memo not verified",
+      title: "Devnet Memo not verified",
       detail:
         "The receipt API reports that verification did not pass. Do not treat this evidence as anchored.",
     };
   }
   return {
-    title: "Verification pending",
+    title: "Devnet Memo verification pending",
     detail:
-      "The receipt exists, but the Memo transaction has not been verified yet. This is not a confirmation.",
+      "The receipt exists, but the Solana Devnet Memo transaction has not been finalized yet. This is not a confirmation.",
   };
 }
 
@@ -90,7 +90,7 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
                   : "unavailable"
             }
           >
-            {receipt.memoStatus}
+            Devnet Memo · {receipt.memoStatus}
           </Badge>
         ) : null}
       </div>
@@ -164,7 +164,11 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
                 {receipt.memoSignature ?? "not submitted"}
               </dd>
               <dt className="text-[#979797]">Memo status</dt>
-              <dd className="font-mono text-white">{receipt.memoStatus}</dd>
+              <dd className="font-mono text-white">
+                {receipt.memoStatus} (Solana Devnet)
+              </dd>
+              <dt className="text-[#979797]">Cluster</dt>
+              <dd className="font-mono text-[#d6adf2]">Solana Devnet</dd>
               <dt className="text-[#979797]">Created</dt>
               <dd className="text-[#dcdcdc]">
                 {formatTimestamp(receipt.createdAt)}
@@ -178,7 +182,7 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1.5 text-[#74b9ff] hover:underline"
                   >
-                    Open Solana Explorer{" "}
+                    Open Solana Devnet Explorer{" "}
                     <ExternalLink className="h-3.5 w-3.5" />
                   </a>
                 ) : (

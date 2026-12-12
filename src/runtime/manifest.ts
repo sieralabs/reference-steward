@@ -61,6 +61,22 @@ export const WATCHED_POOLS: readonly WatchedPool[] = [
     role: "longtail-multi-pool",
   },
   {
+    poolAddress: "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+    dex: "raydium",
+    baseMint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    quoteMint: "So11111111111111111111111111111111111111112",
+    symbol: "WIF/SOL",
+    role: "longtail-multi-pool",
+  },
+  {
+    poolAddress: "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
+    dex: "orca",
+    baseMint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    quoteMint: "So11111111111111111111111111111111111111112",
+    symbol: "WIF/SOL",
+    role: "longtail-multi-pool",
+  },
+  {
     poolAddress: "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE",
     dex: "orca",
     baseMint: "So11111111111111111111111111111111111111112",
@@ -101,6 +117,20 @@ export const WATCHED_POLICIES: readonly WatchedPolicyDefinition[] = [
     approvedPoolAddresses: [
       "Bzc9NZfMqkXR6fz1DBph7BDf9BroyEf6pnzESP7v5iiw",
       "Tuy6gMupGQN7wCZ8rVP1EuLRYB132VSo9Smy4AJvQgn",
+    ],
+    corroborationThreshold: 2,
+    hysteresisWindow: 2,
+    maxObservationAgeMs: 60 * 60_000,
+    holdAfterFailures: 2,
+  },
+  {
+    id: "wif-sol",
+    name: "WIF / SOL (Raydium + Orca)",
+    baseMint: "EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm",
+    quoteMint: "So11111111111111111111111111111111111111112",
+    approvedPoolAddresses: [
+      "EP2ib6dYdEeqD8MfE2ezHCxX3kP3K2eLKkirfPm5eyMx",
+      "D6NdKrKNQPmRZCCnG1GqXtF7MMoHB7qR6GU5TkG59Qz1",
     ],
     corroborationThreshold: 2,
     hysteresisWindow: 2,

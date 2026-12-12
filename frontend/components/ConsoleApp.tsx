@@ -530,7 +530,7 @@ function FeedPanel({
             ? [
                 {
                   label: "/receipt/latest",
-                  path: `/receipt/${encodeURIComponent(revision.decisionId)}`,
+                  path: `/receipt/latest?policyId=${encodeURIComponent(policy.id)}`,
                 },
               ]
             : []),

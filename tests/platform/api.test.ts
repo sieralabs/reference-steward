@@ -242,6 +242,17 @@ describe("platform API", () => {
     assert.equal(cycle.body.drain.applied, 1);
     assert.equal(store.getPolicyState("wsol-usdc").status, "live");
 
+    const latestReceipt = await getJson("/receipt/latest");
+    assert.equal(latestReceipt.status, 200);
+    assert.equal(latestReceipt.body.policyId, "wsol-usdc");
+
+    const latestByPolicy = await getJson("/receipt/latest?policyId=wsol-usdc");
+    assert.equal(latestByPolicy.status, 200);
+    assert.equal(latestByPolicy.body.id, latestReceipt.body.id);
+
+    const missingByPolicy = await getJson("/receipt/latest?policyId=missing");
+    assert.equal(missingByPolicy.status, 404);
+
     const feed = await getJson("/feed/wsol-usdc");
     assert.equal(feed.status, 200);
     assert.equal(feed.body.status, "live");

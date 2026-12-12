@@ -13,6 +13,7 @@ import { Card } from "./ui/card";
 function defaultPolicyPrice(policyId: string): number {
   if (policyId.includes("punch")) return 0.0025;
   if (policyId.includes("fartcoin")) return 0.055;
+  if (policyId.includes("wif")) return 0.25;
   return 58.12;
 }
 
