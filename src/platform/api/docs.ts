@@ -83,6 +83,7 @@ paths:
   /policies/{id}/simulate:
     post:
       summary: Dry-run a synthetic pool observation against policy guardrails
+      description: Requires either a nonempty JSON-encoded observation query parameter or a JSON request body containing an observation payload
       parameters:
         - name: id
           in: path
@@ -127,6 +128,8 @@ paths:
       responses:
         "200":
           description: Resulting decision action without mutating durable state
+        "400":
+          description: Missing or invalid observation input
   /receipt/latest:
     get:
       summary: Retrieve the most recent evidence receipt (filterable by ?policyId)

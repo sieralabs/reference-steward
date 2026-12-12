@@ -406,6 +406,14 @@ describe("platform API", () => {
       openapiText,
       /SimulationObservation:\n\s+type: object\n\s+required:\n\s+- id\n\s+- baseMint\n\s+- quoteMint\n\s+- poolAddress/,
     );
+    assert.match(
+      openapiText,
+      /description: Requires either a nonempty JSON-encoded observation query parameter or a JSON request body/,
+    );
+    assert.match(
+      openapiText,
+      /"400":\n\s+description: Missing or invalid observation input/,
+    );
     assert.doesNotMatch(openapiText, /\/feed\/\{id\}\/simulate:/);
     assert.doesNotMatch(openapiText, /\/v1\//);
 
