@@ -10,6 +10,7 @@ interface RecordedRequest {
   url: string;
   method: string;
   headers: Record<string, string>;
+  redirect?: RequestRedirect;
   body?: string;
 }
 
@@ -20,6 +21,7 @@ function mockFetch(payload: unknown, status = 200) {
       url: String(url),
       method: init?.method ?? "GET",
       headers: (init?.headers ?? {}) as Record<string, string>,
+      redirect: init?.redirect,
       body: typeof init?.body === "string" ? init.body : undefined,
     });
     return {
@@ -41,6 +43,7 @@ describe("ReferenceStewardClient public API", () => {
     assert.equal(calls[0]?.url, "https://steward.sieralabs.com/health");
     assert.equal(calls[0]?.method, "GET");
     assert.equal(calls[0]?.headers.accept, "application/json");
+    assert.equal(calls[0]?.redirect, "error");
   });
 
   it("lists signed feed policies with an optional API key", async () => {
@@ -179,6 +182,34 @@ describe("ReferenceStewardClient public API", () => {
         }),
       /HTTPS baseUrl/,
     );
+  });
+
+  it("refuses plain HTTP when credentials are only in custom headers", () => {
+    const credentialHeaders: Record<string, string>[] = [
+      { "X-API-Key": "stwd_live_test" },
+      { authorization: "Bearer stwd_live_test" },
+    ];
+    for (const headers of credentialHeaders) {
+      assert.throws(
+        () =>
+          new ReferenceStewardClient({
+            baseUrl: "http://example.test",
+            headers,
+          }),
+        /HTTPS baseUrl/,
+      );
+    }
+  });
+
+  it("allows keyless local HTTP clients", async () => {
+    const { calls, fetchMock } = mockFetch({ ok: true });
+    const client = new ReferenceStewardClient({
+      baseUrl: "http://localhost:3000",
+      fetch: fetchMock,
+    });
+
+    assert.deepEqual(await client.health(), { ok: true });
+    assert.equal(calls[0]?.url, "http://localhost:3000/health");
   });
 
   it("invokes fetch without the client as receiver", async () => {

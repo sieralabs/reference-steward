@@ -97,6 +97,8 @@ const client = new ReferenceStewardClient({
 });
 ```
 
+When an API key or authorization header is configured, the client requires an HTTPS `baseUrl`. Requests do not follow redirects, so credentials or simulator payloads cannot be forwarded to an unexpected origin.
+
 ## Errors
 
 Non-2xx responses throw `ReferenceStewardApiError` with `status`, `statusText`, `url`, and the parsed response `body`:

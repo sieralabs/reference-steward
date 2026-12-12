@@ -134,6 +134,13 @@ export interface SimulationDecision {
 
 const DEFAULT_BASE_URL = "https://steward.sieralabs.com";
 
+function hasCredentialHeader(headers: Record<string, string>): boolean {
+  return Object.keys(headers).some((name) => {
+    const normalized = name.toLowerCase();
+    return normalized === "x-api-key" || normalized === "authorization";
+  });
+}
+
 export class ReferenceStewardClient {
   private readonly baseUrl: string;
   private readonly apiKey?: string;
@@ -146,7 +153,10 @@ export class ReferenceStewardClient {
     this.fetchImpl = options.fetch ?? fetch;
     this.extraHeaders = { ...(options.headers ?? {}) };
 
-    if (this.apiKey && new URL(this.baseUrl).protocol !== "https:") {
+    if (
+      (this.apiKey || hasCredentialHeader(this.extraHeaders)) &&
+      new URL(this.baseUrl).protocol !== "https:"
+    ) {
       throw new Error("Reference Steward API keys require an HTTPS baseUrl");
     }
   }
@@ -215,6 +225,7 @@ export class ReferenceStewardClient {
     const response = await fetchImpl(url, {
       method,
       headers,
+      redirect: "error",
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
