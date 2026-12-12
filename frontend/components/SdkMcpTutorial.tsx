@@ -141,7 +141,7 @@ function CodeBlock({ title, code }: { title: string; code: string }) {
         <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#979797]">
           {title}
         </span>
-        <CopyButton value={code} label={`Copy ${title}`} />
+        <CopyButton value={code} />
       </div>
       <pre
         tabIndex={0}
