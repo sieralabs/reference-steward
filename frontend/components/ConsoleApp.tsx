@@ -3,16 +3,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
-  CreditCard,
   ExternalLink,
   GitBranch,
-  HelpCircle,
   History as HistoryIcon,
   Layers,
   Plus,
   RefreshCw,
   Shield,
-  ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
@@ -28,12 +25,11 @@ import {
 import { cn } from "../lib/utils";
 import { EmbedCard } from "./EmbedCard";
 import {
-  FaqWorkspaceView,
-  GuardrailsWorkspaceView,
+  FaqAndFooter,
+  GuardrailsSection,
   HeroSection,
   LandingHeader,
-  PricingWorkspaceView,
-  SiteFooter,
+  PricingSection,
 } from "./LandingSections";
 import { LineageDrawer } from "./LineageDrawer";
 import { PolicyEditor } from "./PolicyEditor";
@@ -43,12 +39,12 @@ import { SimulatorPanel } from "./SimulatorPanel";
 import { Attribution, CopyButton, ErrorNote, State, StatusBadge } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { WalletCard } from "./WalletCard";
 
 type Tab = "overview" | "simulator" | "receipt";
-type SidebarNav =
-  "console" | "policies" | "receipts" | "guardrails" | "pricing" | "faq";
+type SidebarNav = "console" | "policies" | "receipts";
 type EditorState = { mode: "create" } | { mode: "edit"; policy: Policy };
 type SseState = {
   state: "idle" | "connecting" | "open" | "error";
@@ -71,7 +67,7 @@ function Metric({
   detail: React.ReactNode;
 }) {
   return (
-    <div className="py-3 sm:px-4 first:sm:pl-0 last:sm:pr-0">
+    <div className="rounded-2xl border border-white/[0.08] bg-[#212121] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
       <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
         {label}
       </span>
@@ -201,7 +197,7 @@ function compactHoldStreaks(decisions: Decision[]): HistoryEntry[] {
   return result;
 }
 
-const INITIAL_HISTORY_WINDOW = 8;
+const INITIAL_HISTORY_WINDOW = 20;
 
 function DecisionHistory({
   entry,
@@ -227,7 +223,7 @@ function DecisionHistory({
   const hasCollapsedHolds = compact && items.length < entry.decisions.length;
 
   return (
-    <section className="space-y-4 border-t border-white/[0.08] pt-5">
+    <Card className="p-5 bg-[#1b1b1b]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-white">
@@ -258,7 +254,7 @@ function DecisionHistory({
           </div>
         ) : null}
       </div>
-      <div className="mt-3 divide-y divide-white/[0.06]">
+      <div className="mt-3 max-h-[420px] divide-y divide-white/[0.06] overflow-y-auto pr-1">
         {entry.historyLoading ? (
           <div className="py-2">
             <State kind="loading">Loading decision history…</State>
@@ -343,7 +339,7 @@ function DecisionHistory({
           </>
         )}
       </div>
-    </section>
+    </Card>
   );
 }
 
@@ -359,7 +355,7 @@ function FeedPanel({
   const state = feedViewState(entry);
   const policy = entry.policy;
   return (
-    <div className="space-y-4">
+    <Card className="p-5 bg-[#1b1b1b]">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">Current feed</span>
         <StatusBadge state={state} testId="feed-status" />
@@ -552,7 +548,7 @@ function FeedPanel({
         ))}
       </div>
       <Attribution note="Prices are rendered only when returned by the feed API." />
-    </div>
+    </Card>
   );
 }
 
@@ -594,7 +590,7 @@ function PolicyControls({
   };
 
   return (
-    <div className="space-y-4 border-t border-white/[0.08] pt-5">
+    <Card className="p-5 bg-[#1b1b1b]">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">
           Policy controls
@@ -698,7 +694,7 @@ function PolicyControls({
           ) : !versions || versions.length === 0 ? (
             <State kind="empty">No retained policy versions returned.</State>
           ) : (
-            <div className="divide-y divide-white/[0.06] text-xs">
+            <div className="max-h-44 divide-y divide-white/[0.06] overflow-y-auto pr-1 text-xs">
               {versions.map((ver) => (
                 <div
                   key={`${ver.id}:v${ver.version ?? "0"}`}
@@ -721,7 +717,7 @@ function PolicyControls({
           )}
         </div>
       ) : null}
-    </div>
+    </Card>
   );
 }
 
@@ -813,27 +809,6 @@ export function ConsoleApp() {
     setActiveNav("receipts");
   };
 
-  const openGuardrails = () => {
-    setActiveNav("guardrails");
-  };
-
-  const openPricing = () => {
-    setActiveNav("pricing");
-  };
-
-  const openFaq = () => {
-    setActiveNav("faq");
-  };
-
-  const handleHeaderNavigate = (href: string) => {
-    if (href === "#policy-registry") openPolicies();
-    else if (href === "#guardrails") openGuardrails();
-    else if (href === "#pricing") openPricing();
-    else if (href === "#faq") openFaq();
-    else openConsole();
-    scrollToSection("console");
-  };
-
   const liveCount = policies.filter(
     (policy) => feedViewState(entries[policy.id]) === "live",
   ).length;
@@ -857,14 +832,12 @@ export function ConsoleApp() {
         liveCount={liveCount}
         totalCount={policies.length}
         loading={loading}
-        onNavigate={handleHeaderNavigate}
       />
 
       <HeroSection
         policiesCount={policies.length}
         liveCount={liveCount}
         loading={loading}
-        onNavigate={handleHeaderNavigate}
       />
 
       <main
@@ -934,73 +907,63 @@ export function ConsoleApp() {
                 <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
                   Workspace
                 </div>
-                {(
-                  [
-                    {
-                      id: "console",
-                      label: "Console",
-                      icon: Layers,
-                      onClick: openConsole,
-                    },
-                    {
-                      id: "policies",
-                      label: "Policies",
-                      icon: Shield,
-                      onClick: openPolicies,
-                    },
-                    {
-                      id: "receipts",
-                      label: "Receipts",
-                      icon: SlidersHorizontal,
-                      onClick: openReceipts,
-                    },
-                    {
-                      id: "guardrails",
-                      label: "Guardrails",
-                      icon: ShieldCheck,
-                      onClick: openGuardrails,
-                    },
-                    {
-                      id: "pricing",
-                      label: "Pricing",
-                      icon: CreditCard,
-                      onClick: openPricing,
-                    },
-                    {
-                      id: "faq",
-                      label: "FAQ",
-                      icon: HelpCircle,
-                      onClick: openFaq,
-                    },
-                  ] as const
-                ).map((item) => {
-                  const Icon = item.icon;
-                  const active = activeNav === item.id;
-                  return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      onClick={item.onClick}
-                      className={cn(
-                        "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
-                        active
-                          ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
-                          : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
-                      )}
-                    >
-                      <Icon
-                        className={cn(
-                          "h-4 w-4",
-                          active ? "text-[#d6adf2]" : "",
-                        )}
-                      />
-                      <span>{item.label}</span>
-                    </button>
-                  );
-                })}
+                <button
+                  type="button"
+                  onClick={openConsole}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    activeNav === "console"
+                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                  )}
+                >
+                  <Layers
+                    className={cn(
+                      "h-4 w-4",
+                      activeNav === "console" ? "text-[#d6adf2]" : "",
+                    )}
+                  />
+                  <span>Console</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openPolicies}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    activeNav === "policies"
+                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                  )}
+                >
+                  <Shield
+                    className={cn(
+                      "h-4 w-4",
+                      activeNav === "policies" ? "text-[#d6adf2]" : "",
+                    )}
+                  />
+                  <span>Policies</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openReceipts}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    activeNav === "receipts"
+                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                  )}
+                >
+                  <SlidersHorizontal
+                    className={cn(
+                      "h-4 w-4",
+                      activeNav === "receipts" ? "text-[#d6adf2]" : "",
+                    )}
+                  />
+                  <span>Receipts</span>
+                </button>
               </div>
 
-              <div className="border-t border-white/[0.08] pt-4 text-xs space-y-1.5">
+              <div className="rounded-2xl border border-white/[0.08] bg-[#1b1b1b] p-3.5 text-xs space-y-1.5">
                 <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
                   Provider ingestion
                 </div>
@@ -1021,8 +984,8 @@ export function ConsoleApp() {
               </div>
             </aside>
 
-            <section className="space-y-6 bg-[#171717] p-4 sm:p-6 min-h-[560px]">
-              <div className="flex flex-wrap items-center gap-1.5 lg:hidden">
+            <section className="space-y-6 bg-[#171717] p-4 sm:p-6">
+              <div className="flex flex-wrap items-center gap-2 lg:hidden">
                 {(
                   [
                     { id: "console", label: "Console", onClick: openConsole },
@@ -1036,13 +999,6 @@ export function ConsoleApp() {
                       label: "Receipts",
                       onClick: openReceipts,
                     },
-                    {
-                      id: "guardrails",
-                      label: "Guardrails",
-                      onClick: openGuardrails,
-                    },
-                    { id: "pricing", label: "Pricing", onClick: openPricing },
-                    { id: "faq", label: "FAQ", onClick: openFaq },
                   ] as const
                 ).map((item) => (
                   <button
@@ -1050,7 +1006,7 @@ export function ConsoleApp() {
                     type="button"
                     onClick={item.onClick}
                     className={cn(
-                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
+                      "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                       activeNav === item.id
                         ? "border-[#d6adf2]/40 bg-[#d6adf2]/15 text-[#e4c6f8]"
                         : "border-white/[0.08] bg-[#141414] text-[#979797] hover:text-white",
@@ -1071,32 +1027,17 @@ export function ConsoleApp() {
                       ? "Policy registry & guardrails"
                       : activeNav === "receipts"
                         ? "Devnet Memo receipts & audit history"
-                        : activeNav === "guardrails"
-                          ? "Deterministic policy guardrails"
-                          : activeNav === "pricing"
-                            ? "API access & metered pricing"
-                            : activeNav === "faq"
-                              ? "Frequently asked questions"
-                              : "Feed overview"}
+                        : "Feed overview"}
                   </h2>
                   <p className="mt-1 text-xs text-[#979797]">
                     {activeNav === "policies"
                       ? "Inspect signed policy thresholds, approved Solana pools, and publish new policy versions."
                       : activeNav === "receipts"
                         ? "Verify Solana Devnet Memo transaction proofs and append-only decision history."
-                        : activeNav === "guardrails"
-                          ? "How exact-mint checks, N-pool corroboration, and fail-closed hysteresis protect consumers."
-                          : activeNav === "pricing"
-                            ? "Start free via Ed25519 SIWS or scale throughput with Mainnet SPL USDC."
-                            : activeNav === "faq"
-                              ? "Common questions from judges, protocol integrators, and API consumers."
-                              : "Revisions come from the product API. An unavailable feed is shown as unavailable, never as a stale live price."}
+                        : "Revisions come from the product API. An unavailable feed is shown as unavailable, never as a stale live price."}
                   </p>
                 </div>
-                {selectedPolicy &&
-                (activeNav === "console" ||
-                  activeNav === "policies" ||
-                  activeNav === "receipts") ? (
+                {selectedPolicy ? (
                   <Button type="button" onClick={() => setDrawer(true)}>
                     <GitBranch className="h-4 w-4" />
                     View latest lineage ↗
@@ -1128,13 +1069,7 @@ export function ConsoleApp() {
                 </State>
               ) : null}
 
-              {activeNav === "guardrails" ? (
-                <GuardrailsWorkspaceView onOpenConsole={openConsole} />
-              ) : activeNav === "pricing" ? (
-                <PricingWorkspaceView />
-              ) : activeNav === "faq" ? (
-                <FaqWorkspaceView />
-              ) : loading && policies.length === 0 ? (
+              {loading && policies.length === 0 ? (
                 <State kind="loading">Loading policies from /policies…</State>
               ) : error && policies.length === 0 ? (
                 <State
@@ -1174,7 +1109,7 @@ export function ConsoleApp() {
               ) : (
                 <>
                   {activeNav === "console" ? (
-                    <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] border-y border-white/[0.08] lg:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
                       <Metric
                         label="Policies watched"
                         value={policies.length}
@@ -1213,8 +1148,8 @@ export function ConsoleApp() {
                   ) : null}
 
                   {activeNav !== "policies" ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
-                      <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#141414] p-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
                         {policies.map((policy) => {
                           const entry = entries[policy.id];
                           const state = feedViewState(entry);
@@ -1231,10 +1166,10 @@ export function ConsoleApp() {
                                 setSelectedId(policy.id);
                               }}
                               className={cn(
-                                "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                                "inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                                 selected
-                                  ? "bg-[#2a2a2a] text-white"
-                                  : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                                  ? "border-[#d6adf2]/45 bg-[#2a2a2a] text-white"
+                                  : "border-white/[0.08] bg-[#1b1b1b] text-[#979797] hover:border-white/20 hover:text-white",
                               )}
                             >
                               <span
@@ -1290,7 +1225,7 @@ export function ConsoleApp() {
                         </Button>
                       </div>
 
-                      <div className="overflow-hidden border-y border-white/[0.08]">
+                      <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
                         <div className="hidden sm:grid grid-cols-[1.5fr_0.8fr_1fr_0.55fr_1.3fr_24px] border-b border-white/[0.08] px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6a6a6a]">
                           <span>Policy</span>
                           <span>State</span>
@@ -1414,7 +1349,7 @@ export function ConsoleApp() {
                             onRetry={retrySelected}
                           />
 
-                          <div className="space-y-4 border-t border-white/[0.08] pt-5">
+                          <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
@@ -1487,11 +1422,9 @@ export function ConsoleApp() {
         </div>
       </main>
 
-      <SiteFooter
-        liveCount={liveCount}
-        totalCount={policies.length}
-        onNavigate={handleHeaderNavigate}
-      />
+      <GuardrailsSection />
+      <PricingSection />
+      <FaqAndFooter liveCount={liveCount} totalCount={policies.length} />
 
       {drawer && selectedPolicy ? (
         <LineageDrawer

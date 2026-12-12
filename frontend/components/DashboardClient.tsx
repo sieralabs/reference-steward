@@ -498,7 +498,7 @@ export function DashboardClient() {
                   Access Tiers Overview
                 </h2>
               </div>
-              <div className="grid grid-cols-1 divide-y divide-white/[0.08] border-t border-white/[0.08] sm:grid-cols-2 sm:divide-x">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(plans.length
                   ? plans
                   : ([
@@ -542,8 +542,8 @@ export function DashboardClient() {
                     onClick={() => setSelectedPlan(plan.id)}
                     className={
                       selectedPlan === plan.id
-                        ? "bg-[#d6adf2]/10 p-3.5 text-left text-xs space-y-1 transition-colors cursor-pointer"
-                        : "p-3.5 text-left text-xs space-y-1 transition-colors hover:bg-white/[0.03] cursor-pointer"
+                        ? "rounded-xl border border-[#d6adf2]/60 bg-[#d6adf2]/10 p-3.5 text-left text-xs space-y-1 transition-colors cursor-pointer"
+                        : "rounded-xl border border-white/[0.08] p-3.5 text-left text-xs space-y-1 transition-colors hover:border-white/20 cursor-pointer"
                     }
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -578,7 +578,7 @@ export function DashboardClient() {
                 </Badge>
               </div>
 
-              <div className="space-y-2 border-t border-white/[0.08] pt-4">
+              <div className="space-y-2 rounded-2xl border border-white/[0.08] bg-[#141414] p-4">
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-[#979797]">Monthly API Quota</span>
                   <span className="font-mono text-white tabular-nums">
