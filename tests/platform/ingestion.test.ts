@@ -4,6 +4,7 @@ import type { Candle } from "../../backend/domain";
 import { PlatformStore } from "../../src/platform/db/store";
 import { OutboxService } from "../../src/platform/outbox/service";
 import { DurableRateLedger } from "../../src/platform/provider/rate-ledger";
+import { StewardScheduler } from "../../src/platform/scheduler/service";
 import { Policy } from "../../src/platform/types";
 import { createBackendPolicyEngine } from "../../src/runtime/policy-engine";
 import {
@@ -160,6 +161,46 @@ function setup(
 }
 
 describe("CoinGecko ingestion", () => {
+  it("reports periodic provider execution as scheduled between cycles", async () => {
+    const { ingestion } = setup({
+      metadataIntervalMs: 60_000,
+      evidenceIntervalMs: 120_000,
+    });
+
+    const stopped = ingestion.status();
+    assert.equal(stopped.enabled, true);
+    assert.equal(stopped.running, false);
+    assert.equal(stopped.mode, "scheduled");
+    assert.equal(stopped.status, "stopped");
+    assert.equal(stopped.metadataPollIntervalMs, 60_000);
+    assert.equal(stopped.evidencePollIntervalMs, 120_000);
+
+    ingestion.refreshMetadata = async () => undefined;
+    ingestion.runEvidenceCycle = async () => undefined;
+    ingestion.start();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const waiting = ingestion.status();
+    assert.equal(waiting.running, false);
+    assert.equal(waiting.status, "waiting-for-next-cycle");
+
+    await ingestion.stopAndDrain();
+    assert.equal(ingestion.status().status, "stopped");
+  });
+
+  it("rejects scheduler intervals outside the supported timer range", () => {
+    for (const intervalMs of [2_147_483_648, Number.POSITIVE_INFINITY, NaN]) {
+      assert.throws(
+        () =>
+          new StewardScheduler({
+            intervalMs,
+            evaluate: () => undefined,
+          }),
+        /Scheduler interval/,
+      );
+    }
+  });
+
   it("parses exact pool relationships and filters by approved mints and pool", () => {
     const parsed = parsePoolMetadata(metadataPayload());
     assert.equal(parsed.length, 1);

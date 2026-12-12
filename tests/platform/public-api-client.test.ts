@@ -1,4 +1,6 @@
 import { strict as assert } from "node:assert";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, vi } from "vitest";
 import {
   HealthResponse,
@@ -35,6 +37,30 @@ function mockFetch(payload: unknown, status = 200) {
 }
 
 describe("ReferenceStewardClient public API", () => {
+  it("keeps the SDK package publish-ready for npm", () => {
+    const packagePath = join(process.cwd(), "packages/sdk/package.json");
+    const packageJson = JSON.parse(readFileSync(packagePath, "utf8")) as {
+      private?: boolean;
+      license?: string;
+      publishConfig?: { access?: string };
+      repository?: { url?: string; directory?: string };
+      homepage?: string;
+      keywords?: string[];
+    };
+
+    assert.equal(packageJson.private, undefined);
+    assert.equal(packageJson.license, "MIT");
+    assert.equal(packageJson.publishConfig?.access, "public");
+    assert.equal(
+      packageJson.repository?.url,
+      "git+https://github.com/sieralabs/reference-steward.git",
+    );
+    assert.equal(packageJson.repository?.directory, "packages/sdk");
+    assert.equal(packageJson.homepage, "https://steward.sieralabs.com/sdk-mcp");
+    assert.ok(packageJson.keywords?.includes("reference-steward"));
+    assert.equal(existsSync(join(process.cwd(), "packages/sdk/LICENSE")), true);
+  });
+
   it("calls health on the live default host", async () => {
     const { calls, fetchMock } = mockFetch({ ok: true, status: "ok" });
     const client = new ReferenceStewardClient({ fetch: fetchMock });

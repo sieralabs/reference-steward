@@ -1,8 +1,8 @@
 {
   "name": "@reference-steward/sdk",
-  "private": true,
   "version": "0.1.0",
   "description": "Typed TypeScript client for the public Reference Steward API",
+  "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -14,9 +14,31 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/sieralabs/reference-steward.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://steward.sieralabs.com/sdk-mcp",
+  "keywords": [
+    "reference-steward",
+    "siera-labs",
+    "solana",
+    "market-data",
+    "feed-verification",
+    "typescript"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "tsc -p tsconfig.json",
+    "prepublishOnly": "pnpm run build"
   }
 }
