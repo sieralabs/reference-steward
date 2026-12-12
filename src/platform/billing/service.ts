@@ -86,12 +86,25 @@ export class BillingError extends Error {
   }
 }
 
+const BASE58_TX_RE = /^[1-9A-HJ-NP-Za-km-z]{64,96}$/;
+
 function sha256Hex(value: string): string {
   return createHash("sha256").update(value, "utf8").digest("hex");
 }
 
 function monthKey(now: Date): string {
   return now.toISOString().slice(0, 7);
+}
+
+function accountCycleKey(
+  tier: BillingTier,
+  storedCycleKey: string | null | undefined,
+  now: Date,
+): string {
+  if (tier === "sandbox") return `sandbox:${monthKey(now)}`;
+  return storedCycleKey && storedCycleKey !== "sandbox"
+    ? storedCycleKey
+    : `${tier}:${monthKey(now)}`;
 }
 
 export class BillingService {
@@ -105,10 +118,12 @@ export class BillingService {
     private readonly db: Database.Database,
     options: BillingServiceOptions = {},
   ) {
-    const treasury = options.treasuryWallet?.trim() || DEFAULT_TREASURY_WALLET;
-    this.treasuryWallet = isValidSolanaPubkey(treasury)
-      ? treasury
-      : DEFAULT_TREASURY_WALLET;
+    const rawTreasury = options.treasuryWallet?.trim();
+    const treasury = rawTreasury || DEFAULT_TREASURY_WALLET;
+    if (!isValidSolanaPubkey(treasury)) {
+      throw new BillingError(500, "configured USDC treasury wallet is invalid");
+    }
+    this.treasuryWallet = treasury;
     this.solanaRpcUrl = options.solanaRpcUrl?.trim() || undefined;
     this.now = options.now ?? (() => new Date());
     this.customVerifier = options.usdcVerifier;
@@ -136,6 +151,7 @@ export class BillingService {
       throw new BillingError(400, "invalid Solana wallet public key");
     }
     const issued = this.now();
+    const issuedIso = issued.toISOString();
     const expiresAt = new Date(
       issued.getTime() + CHALLENGE_TTL_MS,
     ).toISOString();
@@ -144,14 +160,22 @@ export class BillingService {
       domain,
       wallet,
       nonce,
-      issuedAt: issued.toISOString(),
+      issuedAt: issuedIso,
       expiresAt,
     });
-    this.db
-      .prepare(
-        "INSERT INTO billing_challenges(nonce, wallet, message, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)",
-      )
-      .run(nonce, wallet, message, expiresAt);
+    const tx = this.db.transaction(() => {
+      this.db
+        .prepare(
+          "DELETE FROM billing_challenges WHERE expires_at <= ? OR used_at IS NOT NULL OR wallet = ?",
+        )
+        .run(issuedIso, wallet);
+      this.db
+        .prepare(
+          "INSERT INTO billing_challenges(nonce, wallet, message, expires_at, used_at) VALUES (?, ?, ?, ?, NULL)",
+        )
+        .run(nonce, wallet, message, expiresAt);
+    });
+    tx();
     return { wallet, nonce, message, expiresAt };
   }
 
@@ -257,12 +281,13 @@ export class BillingService {
     this.ensureAccount(wallet, nowIso);
     const row = this.db
       .prepare(
-        "SELECT wallet, tier, tier_expires_at, trial_used_at, created_at FROM billing_accounts WHERE wallet = ?",
+        "SELECT wallet, tier, tier_expires_at, cycle_key, trial_used_at, created_at FROM billing_accounts WHERE wallet = ?",
       )
       .get(wallet) as {
       wallet: string;
       tier: string;
       tier_expires_at: string | null;
+      cycle_key: string;
       trial_used_at: string | null;
       created_at: string;
     };
@@ -271,6 +296,7 @@ export class BillingService {
       ? row.tier
       : "sandbox";
     let tierExpiresAt = row.tier_expires_at;
+    let cycleKey = accountCycleKey(effectiveTier, row.cycle_key, nowDate);
     if (
       effectiveTier !== "sandbox" &&
       tierExpiresAt &&
@@ -278,11 +304,12 @@ export class BillingService {
     ) {
       effectiveTier = "sandbox";
       tierExpiresAt = null;
+      cycleKey = `sandbox:${monthKey(nowDate)}`;
       this.db
         .prepare(
-          "UPDATE billing_accounts SET tier = 'sandbox', tier_expires_at = NULL, updated_at = ? WHERE wallet = ?",
+          "UPDATE billing_accounts SET tier = 'sandbox', tier_expires_at = NULL, cycle_key = ?, updated_at = ? WHERE wallet = ?",
         )
-        .run(nowIso, wallet);
+        .run(cycleKey, nowIso, wallet);
     }
 
     const usageRow = this.db
@@ -292,7 +319,7 @@ export class BillingService {
          LEFT JOIN billing_usage u ON u.key_id = k.id AND u.period_ym = ?
          WHERE k.wallet = ?`,
       )
-      .get(monthKey(nowDate), wallet) as { total: number };
+      .get(cycleKey, wallet) as { total: number };
 
     return {
       wallet: row.wallet,
@@ -321,11 +348,12 @@ export class BillingService {
     const expiresAt = new Date(
       nowDate.getTime() + 14 * 24 * 60 * 60_000,
     ).toISOString();
+    const cycleKey = `trial:${nowIso}`;
     this.db
       .prepare(
-        "UPDATE billing_accounts SET tier = 'trial', tier_expires_at = ?, trial_used_at = ?, updated_at = ? WHERE wallet = ?",
+        "UPDATE billing_accounts SET tier = 'trial', tier_expires_at = ?, cycle_key = ?, trial_used_at = ?, updated_at = ? WHERE wallet = ?",
       )
-      .run(expiresAt, nowIso, nowIso, wallet);
+      .run(expiresAt, cycleKey, nowIso, nowIso, wallet);
     return this.getAccountSummary(wallet);
   }
 
@@ -376,7 +404,11 @@ export class BillingService {
   }
 
   listApiKeys(wallet: string): ApiKeySummary[] {
-    const ym = monthKey(this.now());
+    const account = this.getAccountSummary(wallet);
+    const row = this.db
+      .prepare("SELECT cycle_key FROM billing_accounts WHERE wallet = ?")
+      .get(wallet) as { cycle_key: string } | undefined;
+    const cycleKey = accountCycleKey(account.tier, row?.cycle_key, this.now());
     const rows = this.db
       .prepare(
         `SELECT k.id, k.key_prefix, k.label, k.created_at, k.revoked_at,
@@ -386,7 +418,7 @@ export class BillingService {
          WHERE k.wallet = ?
          ORDER BY k.created_at DESC`,
       )
-      .all(ym, wallet) as Array<{
+      .all(cycleKey, wallet) as Array<{
       id: string;
       key_prefix: string;
       label: string;
@@ -396,14 +428,14 @@ export class BillingService {
       last_endpoint: string | null;
     }>;
 
-    return rows.map((row) => ({
-      id: row.id,
-      keyPrefix: row.key_prefix,
-      label: row.label,
-      requestsThisMonth: Number(row.requests ?? 0),
-      lastEndpoint: row.last_endpoint,
-      createdAt: row.created_at,
-      revokedAt: row.revoked_at,
+    return rows.map((item) => ({
+      id: item.id,
+      keyPrefix: item.key_prefix,
+      label: item.label,
+      requestsThisMonth: Number(item.requests ?? 0),
+      lastEndpoint: item.last_endpoint,
+      createdAt: item.created_at,
+      revokedAt: item.revoked_at,
     }));
   }
 
@@ -427,6 +459,12 @@ export class BillingService {
       throw new BillingError(
         400,
         "checkout tier must be 'pro' or 'institutional'",
+      );
+    }
+    if (!this.isUsdcVerificationEnabled()) {
+      throw new BillingError(
+        503,
+        "Solana RPC settlement verification is not configured on this runtime",
       );
     }
     const plan = BILLING_PLANS[tierRaw];
@@ -502,7 +540,7 @@ export class BillingService {
     txSignature: string;
   }): Promise<{ order: UsdcOrderRecord; account: BillingAccountSummary }> {
     const txSig = input.txSignature.trim();
-    const sigBytes = decodeBase58(txSig);
+    const sigBytes = BASE58_TX_RE.test(txSig) ? decodeBase58(txSig) : undefined;
     if (!sigBytes || sigBytes.length !== 64) {
       throw new BillingError(400, "invalid Solana transaction signature");
     }
@@ -568,29 +606,74 @@ export class BillingService {
 
     const nowDate = this.now();
     const nowIso = nowDate.toISOString();
-    const tierExpiresAt = new Date(
-      nowDate.getTime() + 30 * 24 * 60 * 60_000,
-    ).toISOString();
+    const cycleKey = `paid:${row.order_id}`;
 
     const apply = this.db.transaction(() => {
-      this.db
+      const updated = this.db
         .prepare(
           "UPDATE billing_orders SET status = 'settled', tx_signature = ?, settled_at = ? WHERE order_id = ? AND status = 'pending'",
         )
         .run(txSig, nowIso, row.order_id);
+      if (updated.changes !== 1) {
+        throw new BillingError(409, "checkout order is already settled");
+      }
+
+      const acc = this.db
+        .prepare(
+          "SELECT tier, tier_expires_at FROM billing_accounts WHERE wallet = ?",
+        )
+        .get(row.wallet) as
+        { tier: string; tier_expires_at: string | null } | undefined;
+      const existingExpMs = acc?.tier_expires_at
+        ? Date.parse(acc.tier_expires_at)
+        : 0;
+      const extendBaseMs =
+        acc?.tier === row.tier && existingExpMs > nowDate.getTime()
+          ? existingExpMs
+          : nowDate.getTime();
+      const tierExpiresAt = new Date(
+        extendBaseMs + 30 * 24 * 60 * 60_000,
+      ).toISOString();
+
       this.db
         .prepare(
-          "UPDATE billing_accounts SET tier = ?, tier_expires_at = ?, updated_at = ? WHERE wallet = ?",
+          "UPDATE billing_accounts SET tier = ?, tier_expires_at = ?, cycle_key = ?, updated_at = ? WHERE wallet = ?",
         )
-        .run(row.tier, tierExpiresAt, nowIso, row.wallet);
+        .run(row.tier, tierExpiresAt, cycleKey, nowIso, row.wallet);
     });
     apply();
 
-    const updatedOrder = this.listOrders(row.wallet).find(
-      (item) => item.orderId === row.order_id,
-    );
+    const settledRow = this.db
+      .prepare(
+        `SELECT order_id, wallet, tier, amount_usdc, treasury_wallet, usdc_mint, status, tx_signature, created_at, settled_at
+         FROM billing_orders WHERE order_id = ? AND wallet = ?`,
+      )
+      .get(row.order_id, row.wallet) as {
+      order_id: string;
+      wallet: string;
+      tier: "pro" | "institutional";
+      amount_usdc: number;
+      treasury_wallet: string;
+      usdc_mint: string;
+      status: "pending" | "settled" | "rejected";
+      tx_signature: string | null;
+      created_at: string;
+      settled_at: string | null;
+    };
+
     return {
-      order: updatedOrder!,
+      order: {
+        orderId: settledRow.order_id,
+        wallet: settledRow.wallet,
+        tier: settledRow.tier,
+        amountUsdc: settledRow.amount_usdc,
+        treasuryWallet: settledRow.treasury_wallet,
+        usdcMint: settledRow.usdc_mint,
+        status: settledRow.status,
+        txSignature: settledRow.tx_signature,
+        createdAt: settledRow.created_at,
+        settledAt: settledRow.settled_at,
+      },
       account: this.getAccountSummary(row.wallet),
     };
   }
@@ -617,8 +700,11 @@ export class BillingService {
     const nowDate = this.now();
     const nowMs = nowDate.getTime();
     const nowIso = nowDate.toISOString();
-    const ym = monthKey(nowDate);
     const account = this.getAccountSummary(keyRow.wallet);
+    const accRow = this.db
+      .prepare("SELECT cycle_key FROM billing_accounts WHERE wallet = ?")
+      .get(keyRow.wallet) as { cycle_key: string } | undefined;
+    const cycleKey = accountCycleKey(account.tier, accRow?.cycle_key, nowDate);
     const plan = account.plan;
 
     const bucket = (this.rpmBuckets.get(keyRow.id) ?? []).filter(
@@ -672,7 +758,7 @@ export class BillingService {
            last_endpoint = excluded.last_endpoint,
            updated_at = excluded.updated_at`,
       )
-      .run(keyRow.id, ym, endpoint.slice(0, 128), nowIso);
+      .run(keyRow.id, cycleKey, endpoint.slice(0, 128), nowIso);
 
     const remainingRpm = Math.max(0, plan.rpmLimit - bucket.length);
     const remainingQuota = Math.max(
@@ -696,7 +782,7 @@ export class BillingService {
   private ensureAccount(wallet: string, nowIso: string): void {
     this.db
       .prepare(
-        "INSERT OR IGNORE INTO billing_accounts(wallet, tier, tier_expires_at, trial_used_at, created_at, updated_at) VALUES (?, 'sandbox', NULL, NULL, ?, ?)",
+        "INSERT OR IGNORE INTO billing_accounts(wallet, tier, tier_expires_at, cycle_key, trial_used_at, created_at, updated_at) VALUES (?, 'sandbox', NULL, 'sandbox', NULL, ?, ?)",
       )
       .run(wallet, nowIso, nowIso);
   }
@@ -704,7 +790,13 @@ export class BillingService {
   private defaultRpcVerifier(): UsdcTransferVerifier | undefined {
     if (!this.solanaRpcUrl) return undefined;
     const rpcUrl = this.solanaRpcUrl;
-    return async ({ amountUsdc, treasuryWallet, usdcMint, txSignature }) => {
+    return async ({
+      wallet,
+      amountUsdc,
+      treasuryWallet,
+      usdcMint,
+      txSignature,
+    }) => {
       const response = await fetch(rpcUrl, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -730,14 +822,23 @@ export class BillingService {
       }
       const payload = (await response.json()) as {
         result?: {
+          transaction?: {
+            message?: {
+              accountKeys?: Array<
+                string | { pubkey?: string; signer?: boolean }
+              >;
+            };
+          };
           meta?: {
             err?: unknown;
             preTokenBalances?: Array<{
+              accountIndex?: number;
               mint?: string;
               owner?: string;
               uiTokenAmount?: { amount?: string };
             }>;
             postTokenBalances?: Array<{
+              accountIndex?: number;
               mint?: string;
               owner?: string;
               uiTokenAmount?: { amount?: string };
@@ -752,25 +853,59 @@ export class BillingService {
           reason: "Transaction not finalized or failed",
         };
       }
-      const requiredAtomic = BigInt(amountUsdc) * 1_000_000n;
-      const pre = new Map<string, bigint>();
-      for (const bal of meta.preTokenBalances ?? []) {
-        if (bal.mint === usdcMint && bal.owner === treasuryWallet) {
-          pre.set(bal.owner, BigInt(bal.uiTokenAmount?.amount ?? "0"));
-        }
-      }
-      let delta = 0n;
-      for (const bal of meta.postTokenBalances ?? []) {
-        if (bal.mint === usdcMint && bal.owner === treasuryWallet) {
-          const after = BigInt(bal.uiTokenAmount?.amount ?? "0");
-          const before = pre.get(bal.owner) ?? 0n;
-          delta += after - before;
-        }
-      }
-      if (delta < requiredAtomic) {
+
+      const accountKeys =
+        payload?.result?.transaction?.message?.accountKeys ?? [];
+      const walletIsSigner = accountKeys.some((entry, index) => {
+        if (typeof entry === "string") return index === 0 && entry === wallet;
+        return entry?.pubkey === wallet && entry?.signer === true;
+      });
+      if (!walletIsSigner) {
         return {
           verified: false,
-          reason: `Treasury received ${delta.toString()} atomic USDC; expected at least ${requiredAtomic.toString()}`,
+          reason:
+            "Transaction was not signed by the authenticated order wallet",
+        };
+      }
+
+      const requiredAtomic = BigInt(amountUsdc) * 1_000_000n;
+      const preByIndex = new Map<
+        number,
+        { mint: string; owner: string; amount: bigint }
+      >();
+      for (const bal of meta.preTokenBalances ?? []) {
+        if (typeof bal.accountIndex !== "number" || !bal.mint || !bal.owner)
+          continue;
+        preByIndex.set(bal.accountIndex, {
+          mint: bal.mint,
+          owner: bal.owner,
+          amount: BigInt(bal.uiTokenAmount?.amount ?? "0"),
+        });
+      }
+
+      let treasuryDelta = 0n;
+      let walletDebit = 0n;
+      for (const bal of meta.postTokenBalances ?? []) {
+        if (typeof bal.accountIndex !== "number" || !bal.mint || !bal.owner)
+          continue;
+        const after = BigInt(bal.uiTokenAmount?.amount ?? "0");
+        const prev = preByIndex.get(bal.accountIndex);
+        const before =
+          prev && prev.mint === bal.mint && prev.owner === bal.owner
+            ? prev.amount
+            : 0n;
+        if (bal.mint === usdcMint && bal.owner === treasuryWallet) {
+          treasuryDelta += after - before;
+        }
+        if (bal.mint === usdcMint && bal.owner === wallet) {
+          walletDebit += before - after;
+        }
+      }
+
+      if (treasuryDelta < requiredAtomic || walletDebit < requiredAtomic) {
+        return {
+          verified: false,
+          reason: `Verified USDC transfer delta treasury=${treasuryDelta.toString()} payerDebit=${walletDebit.toString()}; expected ${requiredAtomic.toString()}`,
         };
       }
       return { verified: true };

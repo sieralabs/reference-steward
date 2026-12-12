@@ -144,6 +144,7 @@ CREATE TABLE IF NOT EXISTS billing_accounts(
   wallet TEXT PRIMARY KEY,
   tier TEXT NOT NULL DEFAULT 'sandbox',
   tier_expires_at TEXT,
+  cycle_key TEXT NOT NULL DEFAULT 'sandbox',
   trial_used_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL

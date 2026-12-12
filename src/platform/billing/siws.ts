@@ -3,8 +3,12 @@ import { decodeBase58, decodeBase64 } from "../solana/memo";
 
 const ED25519_SPKI_PREFIX = Buffer.from("302a300506032b6570032100", "hex");
 
+const BASE58_PUBKEY_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
 export function isValidSolanaPubkey(value: string): boolean {
-  const bytes = decodeBase58(value.trim());
+  const trimmed = value.trim();
+  if (!BASE58_PUBKEY_RE.test(trimmed)) return false;
+  const bytes = decodeBase58(trimmed);
   return Boolean(bytes && bytes.length === 32);
 }
 
