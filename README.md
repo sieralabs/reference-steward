@@ -1,75 +1,193 @@
-# Reference Steward
+<div align="center">
 
-Reference Steward is an autonomous steward for a Solana market-data feed. It pins an exact network, base mint, and quote mint; evaluates fresh CoinGecko observations against a signed policy; changes the approved serving pool only when the evidence supports it; and marks the feed unavailable when it cannot vouch for current data. The feed is revision-based: consumers render only the current approved revision, reject lower revisions, and never turn unavailable data into a stale live price.
+<a href="https://steward.sieralabs.com">
+  <img src="docs/screenshots/01-hero-steward.png" alt="Reference Steward — Exact-Mint Solana Market-Data Steward" width="100%" />
+</a>
 
-The repository contains a runnable product, not a fixture-only scaffold: a Node.js runtime with SQLite persistence, a REST/SSE API, autonomous provider ingestion, and a Next.js operator console. The browser console, wallet card, and embed iframe all read the same revision contract.
+<h1>Reference Steward</h1>
 
-## Requirements and local start
+<p><strong>Autonomous exact-mint market-data steward for Solana — CoinGecko Pro pool corroboration, deterministic hysteresis switching, fail-closed policy guardrails, and replayable evidence receipts.</strong></p>
 
-Use Node.js 22 and pnpm 11. Install dependencies with `pnpm install`, then copy `.env.example` to `.env` and adjust local values. Never commit `.env`, provider keys, or signer material.
+<p>
+  <a href="https://steward.sieralabs.com"><img src="https://img.shields.io/badge/Live_Console-steward.sieralabs.com-d6adf2?style=for-the-badge" alt="Live Console" /></a>
+  <a href="https://steward.sieralabs.com/dashboard"><img src="https://img.shields.io/badge/Dashboard-SIWS_%2B_USDC_Billing-61c985?style=for-the-badge" alt="Developer Console" /></a>
+  <a href="https://steward.sieralabs.com/health"><img src="https://img.shields.io/badge/API_Health-Live_JSON-74b9ff?style=for-the-badge" alt="API Health" /></a>
+</p>
+
+<p>
+  <a href="https://www.coingecko.com/en/api"><img src="https://img.shields.io/badge/Data-CoinGecko_Pro_API-8DC63F?style=flat-square&logo=coingecko&logoColor=white" alt="CoinGecko Pro API" /></a>
+  <a href="https://solana.com"><img src="https://img.shields.io/badge/Solana-Ed25519_SIWS_%2B_Memo_Proofs-9945FF?style=flat-square&logo=solana&logoColor=white" alt="Solana" /></a>
+  <a href="https://superteam.fun"><img src="https://img.shields.io/badge/Track-Superteam_x_CoinGecko-e3b866?style=flat-square" alt="Superteam x CoinGecko Track" /></a>
+  <a href="#verify--tests"><img src="https://img.shields.io/badge/Tests-Backend_%2B_Platform_%2B_Playwright-10b981?style=flat-square" alt="Tests Passing" /></a>
+  <a href="https://nextjs.org/"><img src="https://img.shields.io/badge/Next.js-16_+_shadcn%2Fui-3178c6?style=flat-square&logo=next.js&logoColor=white" alt="Next.js 16" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow?style=flat-square" alt="License: MIT" /></a>
+</p>
+
+<p>
+  <a href="https://steward.sieralabs.com">Live Console</a> ·
+  <a href="#why-reference-steward">Why Reference Steward</a> ·
+  <a href="#how-coingecko-api-is-used">How CoinGecko API is used</a> ·
+  <a href="#how-solana-is-used">How Solana is used</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#business-model--api-tiers">API &amp; Pricing</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#setup-from-zero">Setup from Zero</a>
+</p>
+
+</div>
+
+---
+
+> _"Bind every reference feed to exact Base58 Solana mints and approved DEX pools. Corroborate fresh trades and closed OHLCV candles from CoinGecko Pro—and fail closed to `unavailable` rather than ever serving a stale or spoofed price."_
+
+Built by **SIERA Labs** for the **Superteam × CoinGecko Track**, **Reference Steward** unifies an autonomous CoinGecko ingestion daemon (`ProviderIngestion`), an append-only SQLite WAL state & outbox engine (`PlatformStore`, `OutboxService`), real-time Server-Sent Events (`/stream`), downstream wallet cards & publisher embeds (`/embed/:policyId`), cryptographic Ed25519 SIWS API key provisioning, and Mainnet USDC billing tiers.
+
+| Reliability Capability          | Typical Price Aggregators                         | Raw DEX Pool Pollers                                 | Reference Steward (SIERA Labs)                                                                                                                  |
+| :------------------------------ | :------------------------------------------------ | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Token Identity Verification** | Matches by ticker symbol (`SOL`, `UBF`)           | Assumes first search result or highest TVL pool      | **Exact Base58 `baseMint` + `quoteMint` + approved pool allowlist** (orientation inversion allowed only when both mints match)                  |
+| **Stale / Thin-Pool Behavior**  | Keeps returning last cached price indefinitely    | Spikes on incomplete open candles or anomalous swaps | **Fails closed to `unavailable`** whenever recent trades or closed OHLCV buckets are missing or older than `maxObservationAgeMs`                |
+| **Pool Failover Stability**     | Rapid ping-ponging across noisy liquidity sources | Manual RPC restarts                                  | **Deterministic `hysteresisWindow` voting + `holdAfterFailures` rollback** inside a pure state machine (`backend/policy.ts`)                    |
+| **Downstream Sync**             | Widgets and wallet UIs read conflicting caches    | Poll delays drift across tabs                        | **Single monotonic SQLite revision + SSE stream** backing Wallet Cards, Publisher Embeds (`/embed/:policyId`), and API reads                    |
+| **Audit & Replay**              | Ephemeral logs                                    | Untracked mutations                                  | **Append-only SQLite triggers + canonical SHA-256 `evidenceHash` bundles** verifiable offline via CLI (`scripts/replay-check.ts`) & Solana Memo |
+
+---
+
+## Live Surfaces
+
+| Surface                                  | URL                                                                                    | Purpose                                                                                                         |
+| :--------------------------------------- | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
+| **Operator Console**                     | [steward.sieralabs.com](https://steward.sieralabs.com)                                 | Signed policy registry, live feed overview, dry-run policy simulator, lineage drawer & downstream embed preview |
+| **Developer Dashboard (`/dashboard`)**   | [steward.sieralabs.com/dashboard](https://steward.sieralabs.com/dashboard)             | Passwordless Ed25519 SIWS login, self-serve API key issuance, monthly usage telemetry & Mainnet USDC checkout   |
+| **Publisher Embed (`/embed/:policyId`)** | [steward.sieralabs.com/embed/wsol-usdc](https://steward.sieralabs.com/embed/wsol-usdc) | Drop-in iframe widget synchronized with the shared revision store and SSE stream                                |
+| **Feed & Lineage API**                   | [steward.sieralabs.com/policies](https://steward.sieralabs.com/policies)               | Machine-readable signed policies, `/feed/:id`, `/feed/:id/history`, `/lineage/:id`, and `/receipt/:id`          |
+| **Live Health & Rate Budget**            | [steward.sieralabs.com/health](https://steward.sieralabs.com/health)                   | SQLite counts, CoinGecko rolling 30-day rate ledger budget, and autonomous ingestion timestamps                 |
+
+---
+
+## Why Reference Steward
+
+- **Symbol Spoofing Prevention:** Symbols on Solana are non-unique. A malicious pool claiming a shared symbol is excluded automatically by `metadataForPolicy` (`src/runtime/ingestion.ts`) and `sameMints` (`backend/domain.ts`) unless both mint addresses match the operator-signed policy byte for byte.
+- **No Fabricated Live Data:** Unhealthy or illiquid pools (for instance, long-tail pools with zero recent trades within `maxObservationAgeMs`) stay explicitly `unavailable` (`priceUsd: null`). The UI never falls back to stale prices when live evidence expires.
+- **Single-Process Durability:** Backed by SQLite in `WAL` mode with append-only update/delete triggers on `observations`, `decisions`, `feed_revisions`, and `receipts`, plus a transactional `outbox` table guaranteeing deterministic decision replay.
+
+---
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%">
+      <a href="docs/screenshots/01-hero-steward.png"><img src="docs/screenshots/01-hero-steward.png" alt="Reference Steward Hero and Sponsor Attribution" /></a>
+      <br /><sub><strong>1. Exact-Mint Solana Steward &amp; Sponsor Stack</strong> — Live feed corroboration count, CoinGecko Pro + Solana attribution badges, and instant console navigation.</sub>
+    </td>
+    <td width="50%">
+      <a href="docs/screenshots/02-operator-console.png"><img src="docs/screenshots/02-operator-console.png" alt="Operator Console Policy Table and Revisions" /></a>
+      <br /><sub><strong>2. Interactive Operator Workspace</strong> — Signed policy registry, live status badges, policy controls, dry-run simulator, lineage drawer &amp; embed surface.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <a href="docs/screenshots/03-guardrails-stack.png"><img src="docs/screenshots/03-guardrails-stack.png" alt="Deterministic Guardrails Stack" /></a>
+      <br /><sub><strong>3. Fail-Closed Guardrails Architecture</strong> — Exact Base58 identity, N-pool corroboration, hysteresis switching &amp; SHA-256 evidence bundles.</sub>
+    </td>
+    <td width="50%">
+      <a href="docs/screenshots/04-developer-dashboard.png"><img src="docs/screenshots/04-developer-dashboard.png" alt="Developer Console SIWS Auth and Metered Playground" /></a>
+      <br /><sub><strong>4. Developer Console (<code>/dashboard</code>)</strong> — Ed25519 Solana wallet login, self-serve API keys, Mainnet USDC upgrades &amp; metered API playground.</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## How CoinGecko API is Used
+
+All external market evidence runs through [`CoinGeckoClient`](backend/coingecko.ts) and [`ProviderIngestion`](src/runtime/ingestion.ts):
+
+- **Pool Metadata Batches (`GET /onchain/networks/solana/pools/multi/:addresses?include=base_token,quote_token,dex`):** Verifies Base58 `base_token` and `quote_token` relationships from metadata relationships without trusting pool symbol strings.
+- **Trade Evidence (`GET /onchain/networks/solana/pools/:pool/trades`):** Filters out anomalous trades and selects `price_to_in_usd` / `price_from_in_usd` strictly by matching token mint address rather than array position.
+- **Completed Candles (`GET /onchain/networks/solana/pools/:pool/ohlcv/:timeframe`):** Enforces complete-bucket boundaries (`complete === true`) against the evaluation clock so open, unclosed candles cannot distort a live price.
+- **Durable Rolling Rate Ledger (`src/platform/provider/rate-ledger.ts`):** Persists every HTTP attempt—including retries—in SQLite (`rate_ledger`) to enforce `COINGECKO_RATE_CAP` before requests leave the host.
+
+---
+
+## How Solana is Used
+
+- **Ed25519 Policy Signing (`src/platform/api/signature.ts`):** Policies sign a canonical payload (`reference-steward:policy:v1:...`) verified over Ed25519 SPKI keys on `POST /policies` and validated against production admission bindings (`STEWARD_INGESTION_POLICY_SIGNERS`).
+- **Solana Memo Receipts (`src/platform/solana/memo.ts`):** Decisions hash evidence bundles with canonical SHA-256 and support Memo verification against finalized Solana transactions (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`). _Note: Without an operator submission keypair / `SOLANA_RPC_URL`, receipts record `memoStatus: "pending"` honestly rather than mocking on-chain confirmation._
+- **SIWS Authentication & Mainnet USDC Billing (`src/platform/billing/`):** `/dashboard` challenges and verifies real 64-byte Ed25519 wallet signatures (`verifySolanaWalletSignature`), issues scoped `stwd_live_*` keys, and verifies Mainnet SPL USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) transfers to the treasury ATA with transaction replay prevention.
+
+---
+
+## Business Model & API Tiers
+
+| Tier                                    | Price            | Throughput      | Monthly Quota     | Access Mode                              |
+| :-------------------------------------- | :--------------- | :-------------- | :---------------- | :--------------------------------------- |
+| **Explorer (`sandbox`)**                | `0 USDC`         | `30 req/min`    | `5,000` calls     | Instant Ed25519 SIWS API key             |
+| **Pro Trial (`trial`)**                 | `0 USDC` (`14d`) | `300 req/min`   | `50,000` calls    | One-time self-serve trial boost          |
+| **Pro Feed (`pro`)**                    | `10 USDC / mo`   | `300 req/min`   | `100,000` calls   | Mainnet SPL USDC settlement              |
+| **Institutional SLA (`institutional`)** | `50 USDC / mo`   | `1,500 req/min` | `2,000,000` calls | High-frequency routers &amp; SLA support |
+
+Metered requests accept `x-api-key: stwd_live_...` and emit `x-steward-tier`, `x-ratelimit-limit`, `x-ratelimit-remaining`, `x-quota-limit`, and `x-quota-remaining` headers cleanly while public console reads remain open.
+
+---
+
+## Architecture
+
+```text
+  CoinGecko Pro API (/onchain/networks/solana/*)
+            │
+            ▼
+  src/runtime/ingestion.ts (ProviderIngestion + DurableRateLedger)
+            │
+            ▼
+  backend/policy.ts (Pure deterministic engine: corroborate / hysteresis / fail-closed)
+            │
+            ▼
+  src/platform/db/store.ts (SQLite WAL + append-only triggers + outbox)
+       ├──► /stream & /feed/:id/events (SSE broadcast)
+       ├──► /policies, /feed/:id, /lineage/:id, /receipt/:id (+ metered x-api-key)
+       ├──► /api/dashboard/* & /api/billing/* (Ed25519 SIWS + Mainnet USDC)
+       └──► frontend/ (Next.js 16 + shadcn/ui Console, /embed/:id, /dashboard)
+```
+
+---
+
+## Setup from Zero
+
+### Prerequisites
+
+- Node.js `>= 22.0.0`
+- `pnpm` `11.25.0` (via `corepack enable`)
+
+### Install, Configure & Run Locally
 
 ```bash
-pnpm install
+git clone https://github.com/sieralabs/reference-steward.git
+cd reference-steward
+pnpm install --frozen-lockfile
 cp .env.example .env
+```
+
+For explicit local/demo testing (never in production):
+
+```bash
+SEED_DEMO=1 STEWARD_ALLOW_FIXTURE_SIGNER=1 STEWARD_ADMIN_TOKEN=local-dev pnpm dev
+```
+
+Production build & start (serves both API and Next.js frontend on `PORT`, default `3012`):
+
+```bash
 pnpm build
 pnpm start
 ```
 
-`pnpm start` runs `src/runtime/server.ts` in production mode. It opens SQLite before the HTTP server, mounts the REST/SSE API and the Next.js console on one port (default `3012`), drains the transactional outbox on a timer, and starts CoinGecko ingestion only when `COINGECKO_API_KEY` is set, provider networking is enabled, `STEWARD_INGESTION_POLICY_IDS` contains at least one comma-separated ID, and matching signer bindings are configured. With `SEED_DEMO=1` and the ID list truly unset, all stored policies are admitted for local demo use; set an empty ID list to disable demo ingestion. Leave the key or production admission bindings unset to run without provider traffic. Seeded data never contains a fabricated live price.
+See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) and [`RUNBOOK.md`](RUNBOOK.md) for systemd unit configuration, signed production policy admission (`SEED_DEMO=0`), backup procedures, and Traefik reverse proxy setup.
 
-For local development, `pnpm dev` runs the same runtime in development mode. `pnpm fixture:server` starts a deterministic API-shaped fixture server on `127.0.0.1:4312` for isolated endpoint checks. It is not the product runtime.
+---
 
-## Architecture
+## Verify & Tests
 
-- `backend/` contains the pure domain and policy engine: exact network/mint identity, orientation normalization only after both mints match, freshness and complete-candle checks, corroboration, and deterministic decisions.
-- `src/platform/` contains the SQLite store, append-only observations, transactional outbox, monotonic per-policy revisions, receipts, replay, signed-policy validation, REST/SSE, the Memo verifier, and the SDK.
-- `src/runtime/` wires the product together. `manifest.ts` defines the watched pools and demo policies; `ingestion.ts` schedules bulk pool metadata and evidence cycles; `seed.ts` creates only unavailable bootstrap revisions; `server.ts` owns startup and graceful shutdown.
-- `frontend/` is the Next.js App Router operator console, policy editor/simulator, lineage drawer, wallet card, and embed route.
-
-The identity manifest was captured from public GeckoTerminal pool metadata on 2026-12-09. Symbols are display labels only. The UBF pools are two distinct mints with the same symbol, and the wSOL/USDC policies use two approved pools for same-mint failover. Source metadata is recorded in `src/runtime/manifest.ts` and `tests/fixtures/watched-pools.json`.
-
-## Provider ingestion and safety
-
-The runtime reserves every CoinGecko HTTP attempt in a durable SQLite ledger before the transport call. The local budget defaults to 200,000 calls per rolling 30 days and survives process restarts, including retries. Bulk pool metadata is refreshed every 60 seconds; evidence cycles run every 120 seconds for up to three policies. The cycle fetches provider trades and completed OHLCV candles, normalizes exact mint identity, and evaluates the deterministic policy. Missing, stale, wrong-mint, incomplete, or uncorroborated evidence produces an explicit `hold`/`unavailable` revision rather than stale live data.
-
-Configuration is documented in `.env.example`. The important switches are `COINGECKO_API_KEY`, `PROVIDER_NETWORK_DISABLED`, `STEWARD_INGESTION_POLICY_IDS`, `STEWARD_INGESTION_POLICY_SIGNERS`, `COINGECKO_RATE_CAP`, `POOL_METADATA_INTERVAL_MS`, `EVIDENCE_INTERVAL_MS`, `EVIDENCE_POLICY_LIMIT`, and `OHLCV_LIMIT`. A valid policy signature permits registration, but only the operator-configured ID and signer bindings can consume production provider capacity.
-
-## API and CLI
-
-The same server exposes:
-
-```text
-GET  /health
-GET  /policies
-POST /policies                         signed policy registration/update
-GET  /policies/:id
-GET  /policies/:id/versions
-POST /policies/:id/simulate
-GET  /feed/:id
-GET  /feed/:id/history
-GET  /feed/:id/revisions
-GET  /feed/:id/events                  SSE revision stream
-GET  /receipt/:id
-GET  /lineage/:id
-POST /admin/cycle                      protected by STEWARD_ADMIN_TOKEN
-```
-
-`/health` reports SQLite status, counts, frontend availability, and provider/rate-budget status when ingestion is enabled. SSE sends the current revision on connect and then each new revision; a lower revision is never emitted.
-
-The CLI is available through `pnpm exec tsx src/cli/steward.ts`:
-
-```bash
-pnpm exec tsx src/cli/steward.ts check
-pnpm exec tsx src/cli/steward.ts verify
-pnpm exec tsx src/cli/steward.ts replay <bundle-id>
-pnpm exec tsx src/cli/steward.ts receipt <receipt-id>
-```
-
-`check` runs one real evaluation cycle. With no database configuration it uses the deterministic backend engine and a local evidence seed. Set `STEWARD_MODE=store` (or configure `DATABASE_URL`/`STEWARD_DB_PATH`) for the durable store; a live `check` then requires `COINGECKO_API_KEY`. `verify` replays every stored bundle and compares evidence hashes. `receipt` asks the Memo verifier to check a finalized RPC transaction when an RPC adapter is injected; without one it reports the honest `pending`/not-configured state.
-
-## Verification
-
-The normal gate sequence is:
+Run the full verification pipeline matching [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 ```bash
 pnpm format:check
@@ -79,24 +197,9 @@ pnpm test
 pnpm exec tsx --test backend/test/*.test.ts
 pnpm --dir frontend test
 pnpm replay:check
-pnpm build
 pnpm test:e2e
 ```
 
-`pnpm test:e2e` builds the product and starts a real production runtime on `127.0.0.1:3112` with a temporary SQLite database. The Playwright suite registers a genuinely Ed25519-signed policy, drives the lifecycle through publish, switch, hold, rollback, and restore, observes SQLite-backed history and SSE revisions, and checks the wallet card plus the same-origin embed iframe. The observations in that suite are deterministic test inputs; the suite does not call CoinGecko or Solana RPC.
+---
 
-CI runs format, fixture guard, typecheck, unit tests, backend tests, frontend tests, replay, build, and Playwright on Node 22. Provider network access and secrets are not required.
-
-## Solana receipts and limitations
-
-Receipts are persisted with the evidence bundle and an independently recomputable hash. The Memo verifier validates the Memo program, finalized commitment, evidence hash, and transaction status. The production runtime currently records new receipts as `pending` and does not submit Memo transactions or perform live RPC verification because no signer/RPC adapter is configured by default. Do not claim a receipt is verified without a finalized transaction. This is the main remaining integration limitation; the feed itself never waits for Memo finalization.
-
-Other limitations: the runtime is a single Node process backed by local SQLite, so it is not a horizontally scaled service; CI and browser E2E intentionally use synthetic observations rather than live provider data; and the local provider cap is a safety budget, not a guarantee of CoinGecko availability.
-
-## Deployment
-
-Production is intended for a VPS, not Vercel. See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) for the systemd unit, writable paths, environment file, health checks, and Traefik expectations. The service listens on port `3012` and stores its database under `data/` by default. Keep the CoinGecko key and any future signer material in the runtime environment, never in the repository.
-
-## License
-
-MIT. See [`LICENSE`](LICENSE).
+MIT — See [`LICENSE`](LICENSE). Built by **SIERA Labs**.
