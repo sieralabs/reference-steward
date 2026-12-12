@@ -160,6 +160,16 @@ export async function startRuntime(
       retries: envInteger(env, "COINGECKO_RETRIES", 3),
       backoffMs: envInteger(env, "COINGECKO_BACKOFF_MS", 250),
     });
+    const metadataIntervalMs = envInteger(
+      env,
+      "POOL_METADATA_INTERVAL_MS",
+      60_000,
+    );
+    const metadataMaxAgeMs = envInteger(
+      env,
+      "POOL_METADATA_MAX_AGE_MS",
+      Math.max(5 * 60_000, metadataIntervalMs + 120_000),
+    );
     ingestion = new ProviderIngestion({
       store,
       outbox,
@@ -167,7 +177,8 @@ export async function startRuntime(
       client,
       ledger,
       logger,
-      metadataIntervalMs: envInteger(env, "POOL_METADATA_INTERVAL_MS", 60_000),
+      metadataIntervalMs,
+      metadataMaxAgeMs,
       evidenceIntervalMs: envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000),
       policiesPerCycle: envInteger(env, "EVIDENCE_POLICY_LIMIT", 3),
       admittedPolicyIds: ingestionPolicyIds,
