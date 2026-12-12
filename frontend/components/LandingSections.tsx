@@ -573,9 +573,11 @@ const FAQS = [
 export function FaqAndFooter({
   liveCount,
   totalCount,
+  loading = false,
 }: {
   liveCount: number;
   totalCount: number;
+  loading?: boolean;
 }) {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
@@ -783,11 +785,15 @@ export function FaqAndFooter({
               <span
                 className={cn(
                   "h-2 w-2 rounded-full",
-                  liveCount > 0 ? "bg-[#31cf76]" : "bg-[#ff9412]",
+                  loading
+                    ? "bg-[#979797]"
+                    : liveCount > 0
+                      ? "bg-[#31cf76]"
+                      : "bg-[#ff9412]",
                 )}
               />
               Solana Mainnet USDC Billing · Devnet Memo Proofs · CoinGecko API ·{" "}
-              {liveCount}/{totalCount} live
+              {loading ? "Checking feeds…" : `${liveCount}/${totalCount} live`}
             </span>
           </div>
         </div>

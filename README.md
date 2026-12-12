@@ -40,7 +40,7 @@
 
 > _"Bind every reference feed to exact Base58 Solana mints and approved DEX pools. Corroborate fresh trades and closed OHLCV candles from CoinGecko Pro—and fail closed to `unavailable` rather than ever serving a stale or spoofed price."_
 
-Built by **SIERA Labs** for the **Superteam × CoinGecko Track**, **Reference Steward** unifies an autonomous CoinGecko ingestion daemon (`ProviderIngestion`), an append-only SQLite WAL state & outbox engine (`PlatformStore`, `OutboxService`), real-time Server-Sent Events (`/stream`), downstream wallet cards & publisher embeds (`/embed/:policyId`), cryptographic Ed25519 SIWS API key provisioning, and Mainnet USDC billing tiers.
+Built by **SIERA Labs** for the **Superteam × CoinGecko Track**, **Reference Steward** unifies an autonomous CoinGecko ingestion daemon (`ProviderIngestion`), an append-only SQLite WAL state & outbox engine (`PlatformStore`, `OutboxService`), Server-Sent Events (`/stream`, ~4m poll cadence), downstream wallet cards & publisher embeds (`/embed/:policyId`), cryptographic Ed25519 SIWS API key provisioning, and Mainnet USDC billing tiers.
 
 | Reliability Capability          | Typical Price Aggregators                         | Raw DEX Pool Pollers                                 | Reference Steward (SIERA Labs)                                                                                                                  |
 | :------------------------------ | :------------------------------------------------ | :--------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -113,7 +113,7 @@ All external market evidence runs through [`CoinGeckoClient`](backend/coingecko.
 ## How Solana is Used
 
 - **Ed25519 Policy Signing (`src/platform/api/signature.ts`):** Policies sign a canonical payload (`reference-steward:policy:v1:...`) verified over Ed25519 SPKI keys on `POST /policies` and validated against production admission bindings (`STEWARD_INGESTION_POLICY_SIGNERS`).
-- **Solana Memo Receipts (`src/platform/solana/memo.ts`):** Decisions hash evidence bundles with canonical SHA-256 and support Memo verification against finalized Solana transactions (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`). _Note: Without an operator submission keypair / `SOLANA_RPC_URL`, receipts record `memoStatus: "pending"` honestly rather than mocking on-chain confirmation._
+- **Solana Memo Receipts (`src/platform/solana/memo.ts`, `src/platform/solana/memo-rpc.ts`):** Decisions hash evidence bundles with canonical SHA-256 and anchor verified **Solana Devnet Memo** transactions (`MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) when `STEWARD_MEMO_KEYPAIR_PATH` and `STEWARD_MEMO_RPC_URL` are configured (live production runs with Devnet Memo anchoring enabled). When no keypair is configured in local/offline environments, receipts record `memoStatus: "pending"` honestly rather than mocking on-chain confirmation.
 - **SIWS Authentication & Mainnet USDC Billing (`src/platform/billing/`):** `/dashboard` challenges and verifies real 64-byte Ed25519 wallet signatures (`verifySolanaWalletSignature`), issues scoped `stwd_live_*` keys, and verifies Mainnet SPL USDC (`EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`) transfers to the treasury ATA with transaction replay prevention.
 
 ---
