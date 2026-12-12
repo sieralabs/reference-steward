@@ -1,5 +1,12 @@
+import { generateKeyPairSync, verify } from "node:crypto";
 import { strict as assert } from "node:assert";
 import { describe, it } from "vitest";
+import { PlatformStore } from "../../src/platform/db/store";
+import {
+  buildMemoTransactionBytes,
+  MemoAnchorCoordinator,
+  solanaKeypairFromBytes,
+} from "../../src/platform/solana/memo-rpc";
 import {
   computeEvidenceHash,
   decodeBase58,
@@ -451,5 +458,86 @@ describe("asynchronous Memo submission", () => {
     const settled = await service.submitAndWait(receipt);
     assert.equal(settled.memoSignature, "signature-3");
     assert.equal(settled.memoStatus, "pending");
+  });
+
+  it("serializes a valid signed Solana Memo transaction and verifies against receipts table", async () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const pkcs8 = privateKey.export({ format: "der", type: "pkcs8" });
+    const spki = publicKey.export({ format: "der", type: "spki" });
+    const seed = pkcs8.subarray(pkcs8.length - 32);
+    const pub = spki.subarray(spki.length - 32);
+    const signer = solanaKeypairFromBytes([...seed, ...pub]);
+    const blockhash = encodeBase58(new Uint8Array(32).fill(7));
+    const message = memoPayload(fixtureReceipt().evidenceHash);
+    const txBytes = buildMemoTransactionBytes({
+      signer,
+      recentBlockhash: blockhash,
+      memoText: message,
+    });
+
+    assert.equal(txBytes[0], 1);
+    const signatureBytes = txBytes.subarray(1, 65);
+    const wireMessage = txBytes.subarray(65);
+    assert.equal(verify(null, wireMessage, publicKey, signatureBytes), true);
+    assert.equal(
+      Buffer.from(wireMessage).toString("utf8").includes(message),
+      true,
+    );
+
+    const store = new PlatformStore({ path: ":memory:" });
+    try {
+      const receipt = fixtureReceipt({ memoSignature: undefined });
+      store.putReceipt(receipt);
+      let calls = 0;
+      const coordinator = new MemoAnchorCoordinator({
+        store,
+        cluster: "devnet",
+        verifyDelaysMs: [5, 5],
+        rpc: {
+          async getTransaction() {
+            calls += 1;
+            if (calls < 2) return null;
+            return {
+              slot: 444555,
+              meta: { err: null },
+              transaction: {
+                message: {
+                  accountKeys: [signer.publicKeyBase58, MEMO_PROGRAM_ID],
+                  instructions: [
+                    {
+                      programIdIndex: 1,
+                      accounts: [0],
+                      data: encodeBase58(Buffer.from(message, "utf8")),
+                    },
+                  ],
+                },
+              },
+            };
+          },
+        },
+        submitter: {
+          async submitMemo() {
+            return `4${"9".repeat(87)}`;
+          },
+        },
+      });
+
+      coordinator.anchorReceipt(receipt);
+      await coordinator.memoService.flush();
+      for (let attempt = 0; attempt < 25; attempt += 1) {
+        if (store.getReceipt(receipt.id)?.memoStatus === "verified") break;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      const anchored = store.getReceipt(receipt.id);
+      assert.equal(anchored?.memoStatus, "verified");
+      assert.equal(anchored?.memoSignature, `4${"9".repeat(87)}`);
+      assert.equal(
+        anchored?.explorerUrl,
+        `https://explorer.solana.com/tx/4${"9".repeat(87)}?cluster=devnet`,
+      );
+      await coordinator.stopAndDrain();
+    } finally {
+      store.close();
+    }
   });
 });

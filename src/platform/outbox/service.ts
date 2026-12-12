@@ -48,6 +48,8 @@ export interface OutboxApplyOutcome {
 
 export interface OutboxServiceOptions {
   livePolicyAdmitted?: (policyId: string) => boolean;
+  signRevision?: (revision: FeedRevision) => string;
+  onApplied?: (outcome: OutboxApplyOutcome) => void;
 }
 
 export class OutboxValidationError extends Error {
@@ -101,7 +103,10 @@ export class OutboxService {
           this.applyEvent(event.id, event.decision, event.bundle, now),
         );
         if (outcome.skipped) result.skipped += 1;
-        else result.applied += 1;
+        else {
+          result.applied += 1;
+          this.options.onApplied?.(outcome);
+        }
         if (outcome.revision) result.revisions.push(outcome.revision);
         if (outcome.receipt) result.receipts.push(outcome.receipt);
       } catch (error) {
@@ -148,19 +153,22 @@ export class OutboxService {
       const hash = evidenceHash(bundle);
       this.retainEvidence(bundle);
       this.store.putDecision(decision);
-      this.store.appendRevision({
-        policyId: decision.policyId,
-        status: "unavailable",
-        evidenceHash: hash,
-        signature: decision.signature,
-        decisionId: decision.id,
-        timestamp: decision.timestamp || now,
-        priceUsd: null,
-        observationId: null,
-        ...(decision.policyVersion !== undefined
-          ? { policyVersion: decision.policyVersion }
-          : {}),
-      });
+      this.store.appendRevision(
+        {
+          policyId: decision.policyId,
+          status: "unavailable",
+          evidenceHash: hash,
+          signature: decision.signature,
+          decisionId: decision.id,
+          timestamp: decision.timestamp || now,
+          priceUsd: null,
+          observationId: null,
+          ...(decision.policyVersion !== undefined
+            ? { policyVersion: decision.policyVersion }
+            : {}),
+        },
+        this.options.signRevision,
+      );
       this.ensureReceipt(decision, bundle, hash, now);
     } else {
       // A newer revision wins publication, but the rejected decision remains
@@ -297,21 +305,24 @@ export class OutboxService {
             observation.poolAddress === decision.activePoolAddress,
         )
       : undefined;
-    const revision = this.store.appendRevision({
-      policyId: decision.policyId,
-      activePoolAddress: resolved.activePoolAddress,
-      status: resolved.status,
-      evidenceHash: hash,
-      signature: decision.signature,
-      decisionId: decision.id,
-      timestamp: decision.timestamp,
-      priceUsd: decision.priceUsd ?? null,
-      observationId:
-        activeObservation?.id ?? decision.observationIds[0] ?? null,
-      ...(decision.policyVersion !== undefined
-        ? { policyVersion: decision.policyVersion }
-        : {}),
-    });
+    const revision = this.store.appendRevision(
+      {
+        policyId: decision.policyId,
+        activePoolAddress: resolved.activePoolAddress,
+        status: resolved.status,
+        evidenceHash: hash,
+        signature: decision.signature,
+        decisionId: decision.id,
+        timestamp: decision.timestamp,
+        priceUsd: decision.priceUsd ?? null,
+        observationId:
+          activeObservation?.id ?? decision.observationIds[0] ?? null,
+        ...(decision.policyVersion !== undefined
+          ? { policyVersion: decision.policyVersion }
+          : {}),
+      },
+      this.options.signRevision,
+    );
     const receipt = this.createReceipt(decision, bundle, hash, now);
     this.store.putReceipt(receipt);
     this.store.markOutboxApplied(eventId, now);

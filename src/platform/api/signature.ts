@@ -6,7 +6,7 @@ import {
   timingSafeEqual,
   verify,
 } from "node:crypto";
-import { canonicalize, Policy } from "../types";
+import { canonicalize, FeedRevision, Policy } from "../types";
 
 export const DEFAULT_MAX_OBSERVATION_AGE_MS = 5 * 60_000;
 export const DEFAULT_HOLD_AFTER_FAILURES = 2;
@@ -62,11 +62,45 @@ export function signPolicyPayload(
   policy: Policy,
   privateKey: KeyObject | string,
 ): string {
-  return sign(
-    null,
-    Buffer.from(policySigningPayload(policy), "utf8"),
-    privateKey,
-  ).toString("base64");
+  return signEd25519Text(policySigningPayload(policy), privateKey);
+}
+
+export function revisionSigningPayload(
+  revision: Omit<FeedRevision, "signature">,
+): string {
+  const payload = {
+    policyId: revision.policyId,
+    revision: revision.revision,
+    status: revision.status,
+    activePoolAddress: revision.activePoolAddress ?? null,
+    evidenceHash: revision.evidenceHash,
+    decisionId: revision.decisionId,
+    timestamp: revision.timestamp,
+    priceUsd: revision.priceUsd ?? null,
+    observationId: revision.observationId ?? null,
+    policyVersion: revision.policyVersion ?? null,
+  };
+  return `reference-steward:revision:v1:${canonicalize(payload)}`;
+}
+
+export function signRevisionPayload(
+  revision: Omit<FeedRevision, "signature">,
+  privateKey: KeyObject | string,
+): string {
+  return signEd25519Text(revisionSigningPayload(revision), privateKey);
+}
+
+export function verifyRevisionSignature(
+  revision: FeedRevision,
+  signerPublicKey: string,
+): boolean {
+  const signature = revision.signature?.trim();
+  if (!signature) return false;
+  return verifyEd25519Text(
+    revisionSigningPayload(revision),
+    signature,
+    signerPublicKey,
+  );
 }
 
 export function verifyPolicySignature(
@@ -89,7 +123,24 @@ export function verifyPolicySignature(
     return constantTimeEqual(signature, expected);
   }
 
-  const key = parsePublicKey(policy.signerPublicKey);
+  return verifyEd25519Text(payload, signature, policy.signerPublicKey);
+}
+
+function signEd25519Text(
+  payload: string,
+  privateKey: KeyObject | string,
+): string {
+  return sign(null, Buffer.from(payload, "utf8"), privateKey).toString(
+    "base64",
+  );
+}
+
+function verifyEd25519Text(
+  payload: string,
+  signature: string,
+  signerPublicKey: string,
+): boolean {
+  const key = parsePublicKey(signerPublicKey);
   const signatureBytes = decodeSignature(signature);
   if (!key || !signatureBytes) return false;
   try {

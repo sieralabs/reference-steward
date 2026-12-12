@@ -5,6 +5,7 @@ import {
   fixturePolicySignature,
   FIXTURE_SIGNER_PUBLIC_KEY,
   signPolicyPayload,
+  signRevisionPayload,
 } from "../platform/api/signature";
 import { Decision, Policy } from "../platform/types";
 import { WATCHED_POLICIES } from "./manifest";
@@ -30,7 +31,7 @@ export interface SeedManifestResult {
   createdRevisions: number;
 }
 
-function ed25519SignerFromPem(pem: string): {
+export function ed25519SignerFromPem(pem: string): {
   signerPublicKey: string;
   privateKey: KeyObject;
 } {
@@ -56,13 +57,20 @@ export function seedDemoPolicies(
   options: SeedOptions = {},
 ): SeedManifestResult {
   const policies: Policy[] = [];
-  const outbox = new OutboxService(store);
   let createdPolicies = 0;
   let createdRevisions = 0;
   const now = (options.now ?? new Date()).toISOString();
   const operatorSigner = options.operatorPrivateKeyPem?.trim()
     ? ed25519SignerFromPem(options.operatorPrivateKeyPem)
     : undefined;
+  const outbox = new OutboxService(store, {
+    ...(operatorSigner
+      ? {
+          signRevision: (revision) =>
+            signRevisionPayload(revision, operatorSigner.privateKey),
+        }
+      : {}),
+  });
 
   // A previous process may have committed an outbox row and crashed before
   // draining it. Apply that row before deciding whether a bootstrap is needed;
@@ -118,7 +126,9 @@ export function seedDemoPolicies(
         id: `seed:${activePolicy.id}:bootstrap`,
         policyId: activePolicy.id,
         action: "hold",
-        reason: "Demo seed: awaiting the first fresh corroborated observation",
+        reason: operatorSigner
+          ? "Steward initialized: awaiting first corroborated pool observation"
+          : "Demo seed: awaiting the first fresh corroborated observation",
         evidencePointers: [],
         observationIds: [],
         timestamp: now,

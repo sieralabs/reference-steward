@@ -10,6 +10,7 @@ import {
   Policy,
   PolicyRuntimeState,
   Receipt,
+  ReceiptAnchor,
 } from "../types";
 import { migrate } from "./schema";
 
@@ -474,12 +475,18 @@ export class PlatformStore {
   // Monotonic feed revisions
   // ---------------------------------------------------------------------------
 
-  appendRevision(revision: Omit<FeedRevision, "revision">): FeedRevision {
-    return this.transaction(() => this.appendRevisionInTransaction(revision));
+  appendRevision(
+    revision: Omit<FeedRevision, "revision">,
+    sign?: (revision: FeedRevision) => string,
+  ): FeedRevision {
+    return this.transaction(() =>
+      this.appendRevisionInTransaction(revision, sign),
+    );
   }
 
   private appendRevisionInTransaction(
     revision: Omit<FeedRevision, "revision">,
+    sign?: (revision: FeedRevision) => string,
   ): FeedRevision {
     if (!revision.policyId)
       throw new PlatformStoreError("Revision policy id is required");
@@ -501,7 +508,10 @@ export class PlatformStore {
       )
       .get(revision.policyId) as { revision: number };
     const next = Number(row.revision) + 1;
-    const value: FeedRevision = { ...revision, revision: next };
+    const unsigned: FeedRevision = { ...revision, revision: next };
+    const signature = sign ? sign(unsigned) : unsigned.signature;
+    const value: FeedRevision =
+      signature !== undefined ? { ...unsigned, signature } : unsigned;
     this.db
       .prepare(
         "INSERT INTO feed_revisions(policy_id, revision, body, created_at, decision_id) VALUES (?, ?, ?, ?, ?)",
@@ -579,11 +589,11 @@ export class PlatformStore {
         receipt.createdAt || new Date().toISOString(),
       );
     if (result.changes > 0) return;
-    const existing = this.getReceipt(receipt.id);
+    const existing = this.getRawReceipt(receipt.id);
     if (existing && !sameJson(existing, receipt)) {
       throw new AppendOnlyViolationError("Receipt", receipt.id);
     }
-    const byDecision = this.getReceiptByDecision(receipt.decisionId);
+    const byDecision = this.getRawReceiptByDecision(receipt.decisionId);
     if (byDecision && byDecision.id !== receipt.id) {
       throw new AppendOnlyViolationError(
         "Receipt for decision",
@@ -598,18 +608,96 @@ export class PlatformStore {
     }
   }
 
-  getReceipt(id: string): Receipt | undefined {
+  private getRawReceipt(id: string): Receipt | undefined {
     const row = this.db
       .prepare("SELECT body FROM receipts WHERE id = ?")
       .get(id) as { body: string } | undefined;
     return row && clone(parseRow<Receipt>(row));
   }
 
-  getReceiptByDecision(decisionId: string): Receipt | undefined {
+  private getRawReceiptByDecision(decisionId: string): Receipt | undefined {
     const row = this.db
       .prepare("SELECT body FROM receipts WHERE decision_id = ?")
       .get(decisionId) as { body: string } | undefined;
     return row && clone(parseRow<Receipt>(row));
+  }
+
+  private withReceiptAnchor(receipt: Receipt): Receipt {
+    const anchor = this.getReceiptAnchor(receipt.id);
+    if (!anchor) return receipt;
+    return {
+      ...receipt,
+      memoSignature: anchor.memoSignature,
+      memoStatus: anchor.memoStatus,
+      explorerUrl: anchor.explorerUrl,
+    };
+  }
+
+  putReceiptAnchor(anchor: ReceiptAnchor): void {
+    if (!anchor?.receiptId) {
+      throw new PlatformStoreError("Receipt anchor id is required");
+    }
+    this.db
+      .prepare(
+        `INSERT INTO receipt_anchors(
+          receipt_id, memo_signature, memo_status, explorer_url, slot, verified_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(receipt_id) DO UPDATE SET
+          memo_signature = excluded.memo_signature,
+          memo_status = excluded.memo_status,
+          explorer_url = excluded.explorer_url,
+          slot = COALESCE(excluded.slot, receipt_anchors.slot),
+          verified_at = COALESCE(excluded.verified_at, receipt_anchors.verified_at),
+          updated_at = excluded.updated_at`,
+      )
+      .run(
+        anchor.receiptId,
+        anchor.memoSignature,
+        anchor.memoStatus,
+        anchor.explorerUrl,
+        anchor.slot ?? null,
+        anchor.verifiedAt ?? null,
+        anchor.updatedAt || new Date().toISOString(),
+      );
+  }
+
+  getReceiptAnchor(receiptId: string): ReceiptAnchor | undefined {
+    const row = this.db
+      .prepare(
+        `SELECT receipt_id, memo_signature, memo_status, explorer_url, slot, verified_at, updated_at
+         FROM receipt_anchors WHERE receipt_id = ?`,
+      )
+      .get(receiptId) as
+      | {
+          receipt_id: string;
+          memo_signature: string;
+          memo_status: Receipt["memoStatus"];
+          explorer_url: string;
+          slot: number | null;
+          verified_at: string | null;
+          updated_at: string;
+        }
+      | undefined;
+    if (!row) return undefined;
+    return {
+      receiptId: row.receipt_id,
+      memoSignature: row.memo_signature,
+      memoStatus: row.memo_status,
+      explorerUrl: row.explorer_url,
+      ...(row.slot !== null ? { slot: row.slot } : {}),
+      ...(row.verified_at !== null ? { verifiedAt: row.verified_at } : {}),
+      updatedAt: row.updated_at,
+    };
+  }
+
+  getReceipt(id: string): Receipt | undefined {
+    const receipt = this.getRawReceipt(id);
+    return receipt ? this.withReceiptAnchor(receipt) : undefined;
+  }
+
+  getReceiptByDecision(decisionId: string): Receipt | undefined {
+    const receipt = this.getRawReceiptByDecision(decisionId);
+    return receipt ? this.withReceiptAnchor(receipt) : undefined;
   }
 
   listReceipts(): Receipt[] {
@@ -618,7 +706,9 @@ export class PlatformStore {
       .all() as Array<{
       body: string;
     }>;
-    return rows.map((row) => clone(parseRow<Receipt>(row)));
+    return rows.map((row) =>
+      this.withReceiptAnchor(clone(parseRow<Receipt>(row))),
+    );
   }
 
   // ---------------------------------------------------------------------------
