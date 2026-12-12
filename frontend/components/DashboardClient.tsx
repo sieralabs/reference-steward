@@ -301,7 +301,7 @@ export function DashboardClient() {
         const matched = wallets[0];
         if (!matched) {
           throw new Error(
-            "Connect Solflare or Phantom before sending Mainnet USDC.",
+            "Connect a detected Solana wallet before sending Mainnet USDC.",
           );
         }
         activeSelection = await connectSolanaWallet(matched);
@@ -458,9 +458,10 @@ export function DashboardClient() {
                 </h2>
               </div>
               <p className="text-sm text-[#979797]">
-                Connect a Solana wallet (Phantom, Solflare, Backpack, or Wallet
-                Standard) and sign a single-use Ed25519 SIWS message. Zero gas
-                fee, zero email, and zero passwords.
+                Supports Wallet Standard Solana wallets installed in your
+                browser (such as Solflare, Phantom, Backpack, or MetaMask Snap).
+                Sign a single-use Ed25519 SIWS message — zero gas fee, zero
+                email, and zero passwords.
               </p>
 
               {wallets.length > 0 ? (

@@ -1293,7 +1293,14 @@ export function ConsoleApp() {
                         </TabsContent>
 
                         <TabsContent value="simulator">
-                          <SimulatorPanel policy={selectedPolicy} />
+                          <SimulatorPanel
+                            policy={selectedPolicy}
+                            livePriceUsd={
+                              selectedEntry?.revision?.priceUsd ??
+                              sharedRevision?.priceUsd ??
+                              null
+                            }
+                          />
                         </TabsContent>
 
                         <TabsContent value="receipt">

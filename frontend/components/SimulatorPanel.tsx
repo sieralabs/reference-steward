@@ -10,13 +10,29 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 
+function defaultPolicyPrice(policyId: string): number {
+  if (policyId.includes("punch")) return 0.0025;
+  if (policyId.includes("fartcoin")) return 0.055;
+  return 58.12;
+}
+
+function roundPrice(value: number): number {
+  return Number(value.toPrecision(6));
+}
+
 function makePoolObservation(
   policy: Policy,
   poolAddress: string,
   index: number,
   options: { fetchedAt: string; baseMint?: string; priceUsd?: number },
 ) {
-  const price = options.priceUsd ?? (index === 0 ? 58.12 : 58.14);
+  const basePrice =
+    typeof options.priceUsd === "number" &&
+    Number.isFinite(options.priceUsd) &&
+    options.priceUsd > 0
+      ? options.priceUsd
+      : defaultPolicyPrice(policy.id);
+  const price = roundPrice(index === 0 ? basePrice : basePrice * 1.0005);
   const candleTime = new Date(
     Date.parse(options.fetchedAt) - 60_000,
   ).toISOString();
@@ -42,9 +58,9 @@ function makePoolObservation(
     candles: [
       {
         timestamp: candleTime,
-        open: price - 0.05,
-        high: price + 0.08,
-        low: price - 0.09,
+        open: roundPrice(price * 0.998),
+        high: roundPrice(price * 1.003),
+        low: roundPrice(price * 0.997),
         close: price,
         volume: 2450,
         complete: true,
@@ -56,6 +72,7 @@ function makePoolObservation(
 function buildScenarioDraft(
   policy: Policy,
   scenario: "live" | "stale" | "spoof",
+  livePriceUsd?: number | null,
 ): string {
   const nowMs = Date.now();
   const fetchedAt =
@@ -79,8 +96,18 @@ function buildScenarioDraft(
     scenario === "spoof"
       ? "SpoofedSymbolMint1111111111111111111111111111"
       : policy.baseMint;
+  const priceUsd =
+    typeof livePriceUsd === "number" &&
+    Number.isFinite(livePriceUsd) &&
+    livePriceUsd > 0
+      ? livePriceUsd
+      : undefined;
   const observations = pools.map((poolAddress, index) =>
-    makePoolObservation(policy, poolAddress, index, { fetchedAt, baseMint }),
+    makePoolObservation(policy, poolAddress, index, {
+      fetchedAt,
+      baseMint,
+      priceUsd,
+    }),
   );
   return JSON.stringify(
     observations.length === 1 ? observations[0] : observations,
@@ -89,9 +116,16 @@ function buildScenarioDraft(
   );
 }
 
-export function SimulatorPanel({ policy }: { policy: Policy }) {
+export function SimulatorPanel({
+  policy,
+  livePriceUsd,
+}: {
+  policy: Policy;
+  livePriceUsd?: number | null;
+}) {
   const [draft, setDraft] = useState("");
   const [scenario, setScenario] = useState<"live" | "stale" | "spoof">("live");
+  const [dirty, setDirty] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
   const [result, setResult] = useState<Decision | null>(null);
   const [resultError, setResultError] = useState<ApiError | null>(null);
@@ -99,13 +133,20 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
 
   useEffect(() => {
     setScenario("live");
-    setDraft(buildScenarioDraft(policy, "live"));
+    setDirty(false);
+    setDraft(buildScenarioDraft(policy, "live", livePriceUsd));
     setDraftError(null);
     setResult(null);
     setResultError(null);
-    // Only switching policies should discard an operator's draft.
+    // Only switching policies should reset scenario and result.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [policy.id]);
+
+  useEffect(() => {
+    if (!dirty && !result && livePriceUsd && livePriceUsd > 0) {
+      setDraft(buildScenarioDraft(policy, scenario, livePriceUsd));
+    }
+  }, [dirty, livePriceUsd, policy, result, scenario]);
 
   const parseDraft = (): unknown | null => {
     try {
@@ -136,7 +177,8 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
 
   const applyScenario = (next: "live" | "stale" | "spoof") => {
     setScenario(next);
-    setDraft(buildScenarioDraft(policy, next));
+    setDirty(false);
+    setDraft(buildScenarioDraft(policy, next, livePriceUsd));
     setDraftError(null);
     setResult(null);
     setResultError(null);
@@ -234,7 +276,10 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
           id="simulation-observation"
           className="w-full rounded-2xl border border-white/[0.12] bg-[#141414] p-3.5 font-mono text-xs text-[#dcdcdc] focus:outline-none focus:ring-2 focus:ring-[#007cf7]"
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            setDirty(true);
+            setDraft(event.target.value);
+          }}
           spellCheck={false}
           rows={15}
         />
