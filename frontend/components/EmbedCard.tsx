@@ -85,7 +85,7 @@ export function EmbedCard({
           </State>
         ) : revision ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/[0.06] bg-[#141414] px-3.5 py-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-y border-white/[0.06] py-2.5">
               <div className="min-w-0">
                 <strong className="block truncate text-sm text-white">
                   {policy.name}

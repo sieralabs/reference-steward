@@ -116,8 +116,8 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
           </State>
         ) : receipt && copy ? (
           <>
-            <div className="flex items-start gap-3.5 rounded-2xl border border-white/[0.08] bg-[#141414] p-4">
-              <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#212121] border border-white/[0.08]">
+            <div className="flex items-start gap-3.5 border-b border-white/[0.06] pb-4">
+              <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#242424]">
                 {receipt.memoStatus === "verified" ? (
                   <CheckCircle2 className="h-5 w-5 text-[#31cf76]" />
                 ) : receipt.memoStatus === "not-verified" ? (
@@ -140,7 +140,7 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
               <ErrorNote error={detailError} onRetry={() => void load()} />
             ) : null}
 
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[150px_1fr]">
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 text-xs sm:grid-cols-[150px_1fr]">
               <dt className="text-[#979797]">Receipt</dt>
               <dd className="break font-mono text-[#dcdcdc]">{receipt.id}</dd>
               <dt className="text-[#979797]">Policy</dt>
@@ -209,7 +209,7 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
               Memo anchoring is pending, not requested, or not exposed by the
               API.
             </State>
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[150px_1fr]">
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 border-t border-white/[0.06] pt-4 text-xs sm:grid-cols-[150px_1fr]">
               <dt className="text-[#979797]">Revision</dt>
               <dd className="font-mono text-white">
                 #{lineage.revision.revision}

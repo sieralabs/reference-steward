@@ -18,6 +18,7 @@ import {
   discoverSolanaWallets,
   sendMainnetUsdcUpgrade,
   signSiwsMessage,
+  subscribeSolanaWallets,
   type StandardWalletLike,
   type WalletSelection,
 } from "../lib/solana-wallet";
@@ -76,6 +77,7 @@ export function DashboardClient() {
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<DashboardState | null>(null);
   const [plans, setPlans] = useState<PlanInfo[]>([]);
+  const [selectedPlan, setSelectedPlan] = useState<PlanInfo["id"] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -133,13 +135,26 @@ export function DashboardClient() {
   }, []);
 
   useEffect(() => {
+    const param = new URLSearchParams(window.location.search).get("plan");
+    if (
+      param === "sandbox" ||
+      param === "trial" ||
+      param === "pro" ||
+      param === "institutional"
+    ) {
+      setSelectedPlan(param);
+    }
     setWallets(discoverSolanaWallets());
+    const unsubscribeWallets = subscribeSolanaWallets((next) =>
+      setWallets(next),
+    );
     void loadPlans();
     const saved = localStorage.getItem(SESSION_STORAGE_KEY);
     if (saved) {
       setSessionToken(saved);
       void loadDashboard(saved);
     }
+    return unsubscribeWallets;
   }, [loadPlans, loadDashboard]);
 
   const signInWithWallet = async (wallet: StandardWalletLike) => {
@@ -443,8 +458,9 @@ export function DashboardClient() {
                 </h2>
               </div>
               <p className="text-sm text-[#979797]">
-                Connect Solflare or Phantom and sign a single-use Ed25519 SIWS
-                message. Zero gas fee, zero email, and zero passwords.
+                Connect a Solana wallet (Phantom, Solflare, Backpack, or Wallet
+                Standard) and sign a single-use Ed25519 SIWS message. Zero gas
+                fee, zero email, and zero passwords.
               </p>
 
               {wallets.length > 0 ? (
@@ -453,6 +469,11 @@ export function DashboardClient() {
                     <Button
                       key={wallet.name}
                       type="button"
+                      variant={
+                        wallet.name.toLowerCase().includes("metamask")
+                          ? "outline"
+                          : "default"
+                      }
                       disabled={loading}
                       onClick={() => void signInWithWallet(wallet)}
                     >
@@ -496,7 +517,7 @@ export function DashboardClient() {
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {(plans.length
                   ? plans
-                  : [
+                  : ([
                       {
                         id: "sandbox",
                         name: "Explorer",
@@ -529,13 +550,19 @@ export function DashboardClient() {
                         monthlyQuota: 2000000,
                         tagline: "50 USDC / mo",
                       },
-                    ]
+                    ] satisfies PlanInfo[])
                 ).map((plan) => (
-                  <div
+                  <button
                     key={plan.id}
-                    className="rounded-2xl border border-white/[0.08] bg-[#141414] p-3.5 text-xs space-y-1"
+                    type="button"
+                    onClick={() => setSelectedPlan(plan.id)}
+                    className={
+                      selectedPlan === plan.id
+                        ? "rounded-xl border border-[#d6adf2]/60 bg-[#d6adf2]/10 p-3.5 text-left text-xs space-y-1 transition-colors cursor-pointer"
+                        : "rounded-xl border border-white/[0.08] p-3.5 text-left text-xs space-y-1 transition-colors hover:border-white/20 cursor-pointer"
+                    }
                   >
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between gap-2">
                       <strong className="text-white">{plan.name}</strong>
                       <span className="font-mono text-[#d6adf2]">
                         {plan.priceUsdc} USDC
@@ -545,7 +572,7 @@ export function DashboardClient() {
                       {plan.rpmLimit} RPM ·{" "}
                       {plan.monthlyQuota.toLocaleString("en-US")}/mo
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             </Card>
@@ -596,7 +623,7 @@ export function DashboardClient() {
                 dashboard.account.tier === "sandbox" ? (
                   <Button
                     type="button"
-                    variant="lavender"
+                    variant={selectedPlan === "trial" ? "default" : "lavender"}
                     className="w-full"
                     disabled={loading}
                     onClick={() => void activateTrial()}
@@ -609,7 +636,7 @@ export function DashboardClient() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <Button
                     type="button"
-                    variant="default"
+                    variant={selectedPlan === "pro" ? "lavender" : "default"}
                     disabled={loading || !dashboard.usdcVerificationConfigured}
                     onClick={() => void upgradeWithUsdc("pro")}
                   >
@@ -617,7 +644,11 @@ export function DashboardClient() {
                   </Button>
                   <Button
                     type="button"
-                    variant="secondary"
+                    variant={
+                      selectedPlan === "institutional"
+                        ? "lavender"
+                        : "secondary"
+                    }
                     disabled={loading || !dashboard.usdcVerificationConfigured}
                     onClick={() => void upgradeWithUsdc("institutional")}
                   >
