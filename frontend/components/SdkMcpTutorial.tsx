@@ -198,7 +198,12 @@ function ReferenceTable({
   )[];
 }) {
   return (
-    <div className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#141414]">
+    <div
+      role="region"
+      aria-label={`${caption} table`}
+      tabIndex={0}
+      className="overflow-x-auto rounded-2xl border border-white/[0.08] bg-[#141414] outline-none focus-visible:ring-2 focus-visible:ring-[#007cf7]"
+    >
       <table className="w-full min-w-[680px] border-collapse text-left text-xs">
         <caption className="border-b border-white/[0.08] px-4 py-3 text-left font-mono text-[11px] uppercase tracking-[0.1em] text-[#979797]">
           {caption}
