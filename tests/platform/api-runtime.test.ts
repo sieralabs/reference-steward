@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
@@ -7,6 +7,7 @@ import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
 describe("runtime server", () => {
   it("rejects unsupported scheduler intervals during startup", async () => {
     const dir = mkdtempSync(join(tmpdir(), "steward-runtime-invalid-"));
+    const databasePath = join(dir, "invalid.sqlite");
     try {
       await assert.rejects(
         () =>
@@ -16,7 +17,7 @@ describe("runtime server", () => {
               ...process.env,
               NODE_ENV: "test",
               NEXT_DISABLED: "1",
-              STEWARD_DB_PATH: join(dir, "invalid.sqlite"),
+              STEWARD_DB_PATH: databasePath,
               OUTBOX_DRAIN_INTERVAL_MS: "2147483648",
             },
             port: 0,
@@ -27,6 +28,7 @@ describe("runtime server", () => {
           }),
         /Scheduler interval/,
       );
+      assert.equal(existsSync(databasePath), false);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

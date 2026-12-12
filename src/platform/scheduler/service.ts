@@ -1,3 +1,13 @@
+const MAX_TIMER_INTERVAL_MS = 2_147_483_647;
+
+export function assertSupportedSchedulerInterval(intervalMs: number): void {
+  if (!Number.isFinite(intervalMs) || intervalMs > MAX_TIMER_INTERVAL_MS) {
+    throw new RangeError(
+      `Scheduler interval must be a finite number no greater than 2147483647ms, received ${intervalMs}`,
+    );
+  }
+}
+
 export interface SchedulerOptions {
   evaluate: () => Promise<void> | void;
   intervalMs?: number;
@@ -15,12 +25,7 @@ export class StewardScheduler {
   private running?: Promise<void>;
 
   constructor(private readonly options: SchedulerOptions) {
-    const intervalMs = options.intervalMs ?? 60_000;
-    if (!Number.isFinite(intervalMs) || intervalMs > 2_147_483_647) {
-      throw new RangeError(
-        `Scheduler interval must be a finite number no greater than 2147483647ms, received ${intervalMs}`,
-      );
-    }
+    assertSupportedSchedulerInterval(options.intervalMs ?? 60_000);
   }
 
   start(): void {

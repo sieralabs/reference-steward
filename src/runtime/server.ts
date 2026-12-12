@@ -12,7 +12,10 @@ import { signRevisionPayload } from "../platform/api/signature";
 import { PlatformStore, resolveDatabasePath } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import { DurableRateLedger } from "../platform/provider/rate-ledger";
-import { StewardScheduler } from "../platform/scheduler/service";
+import {
+  assertSupportedSchedulerInterval,
+  StewardScheduler,
+} from "../platform/scheduler/service";
 import {
   createSolanaMemoRpcClient,
   createSolanaMemoSubmitter,
@@ -77,6 +80,26 @@ export async function startRuntime(
   const logger = options.logger ?? defaultLogger;
   if (options.loadEnv !== false) loadEnvFile(resolve(cwd, ".env"), env);
 
+  const outboxDrainIntervalMs = envInteger(
+    env,
+    "OUTBOX_DRAIN_INTERVAL_MS",
+    15_000,
+  );
+  assertSupportedSchedulerInterval(outboxDrainIntervalMs);
+  const providerKey = env.COINGECKO_API_KEY?.trim();
+  const providerEnabled =
+    Boolean(providerKey) && !envFlag(env, "PROVIDER_NETWORK_DISABLED");
+  const metadataIntervalMs = envInteger(
+    env,
+    "POOL_METADATA_INTERVAL_MS",
+    60_000,
+  );
+  const evidenceIntervalMs = envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000);
+  if (providerEnabled) {
+    assertSupportedSchedulerInterval(metadataIntervalMs);
+    assertSupportedSchedulerInterval(evidenceIntervalMs);
+  }
+
   const store = new PlatformStore({ path: resolveDatabasePath(env) });
   const engine = createBackendPolicyEngine();
   const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
@@ -113,9 +136,6 @@ export async function startRuntime(
     options.frontend ??
     (!envFlag(env, "NEXT_DISABLED") && existsSync(frontendDir));
 
-  const providerKey = env.COINGECKO_API_KEY?.trim();
-  const providerEnabled =
-    Boolean(providerKey) && !envFlag(env, "PROVIDER_NETWORK_DISABLED");
   const configuredIngestionPolicyIds = env.STEWARD_INGESTION_POLICY_IDS?.split(
     ",",
   )
@@ -224,11 +244,6 @@ export async function startRuntime(
       retries: envInteger(env, "COINGECKO_RETRIES", 3),
       backoffMs: envInteger(env, "COINGECKO_BACKOFF_MS", 250),
     });
-    const metadataIntervalMs = envInteger(
-      env,
-      "POOL_METADATA_INTERVAL_MS",
-      60_000,
-    );
     const metadataMaxAgeMs =
       envInteger(env, "POOL_METADATA_MAX_AGE_MS", 0) ||
       Math.max(5 * 60_000, metadataIntervalMs + 120_000);
@@ -241,7 +256,7 @@ export async function startRuntime(
       logger,
       metadataIntervalMs,
       metadataMaxAgeMs,
-      evidenceIntervalMs: envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000),
+      evidenceIntervalMs,
       policiesPerCycle: envInteger(env, "EVIDENCE_POLICY_LIMIT", 4),
       admittedPolicyIds: ingestionPolicyIds,
       ...(ingestionPolicySigners.size > 0
@@ -297,7 +312,7 @@ export async function startRuntime(
   });
 
   const scheduler = new StewardScheduler({
-    intervalMs: envInteger(env, "OUTBOX_DRAIN_INTERVAL_MS", 15_000),
+    intervalMs: outboxDrainIntervalMs,
     evaluate: () => {
       const drained = outbox.drain();
       if (drained.errors.length) {
