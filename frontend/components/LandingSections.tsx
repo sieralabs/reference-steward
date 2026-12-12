@@ -61,10 +61,12 @@ export function LandingHeader({
   liveCount,
   totalCount,
   loading = false,
+  onNavigate,
 }: {
   liveCount: number;
   totalCount: number;
   loading?: boolean;
+  onNavigate?: (href: string) => void;
 }) {
   const [stuck, setStuck] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -106,6 +108,7 @@ export function LandingHeader({
               <a
                 key={item.href}
                 href={item.href}
+                onClick={() => onNavigate?.(item.href)}
                 className="rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[#dcdcdc] transition-colors hover:bg-white/[0.08] hover:text-white"
               >
                 {item.label}
@@ -138,7 +141,9 @@ export function LandingHeader({
               <a href={DASHBOARD_HREF}>API Keys</a>
             </Button>
             <Button size="sm" asChild>
-              <a href="#console">Console</a>
+              <a href="#console" onClick={() => onNavigate?.("#console")}>
+                Console
+              </a>
             </Button>
             <button
               type="button"
@@ -166,7 +171,10 @@ export function LandingHeader({
               <a
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  onNavigate?.(item.href);
+                  setMobileOpen(false);
+                }}
                 className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
               >
                 {item.label}
@@ -554,7 +562,7 @@ export function PricingSection() {
 const FAQS = [
   {
     q: "How does Reference Steward prevent stale or spoofed long-tail prices?",
-    a: "Every policy enforces exact Base58 mint pairs, requires fresh completed OHLCV candles plus recent on-chain trades across independent approved DEX pools (2-pool corroboration for PUNCH/SOL, FARTCOIN/SOL, and wSOL/USDC), and fails closed to Unavailable if liquidity stalls.",
+    a: "Every policy enforces exact Base58 mint pairs, requires fresh completed OHLCV candles plus recent on-chain trades across independent approved DEX pools (2-pool corroboration for PUNCH/SOL, FARTCOIN/SOL, WIF/SOL, and wSOL/USDC), and fails closed to Unavailable if liquidity stalls.",
   },
   {
     q: "How does Reference Steward use the CoinGecko API?",

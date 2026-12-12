@@ -39,7 +39,6 @@ import { SimulatorPanel } from "./SimulatorPanel";
 import { Attribution, CopyButton, ErrorNote, State, StatusBadge } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { WalletCard } from "./WalletCard";
 
@@ -67,7 +66,7 @@ function Metric({
   detail: React.ReactNode;
 }) {
   return (
-    <div className="rounded-2xl border border-white/[0.08] bg-[#212121] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+    <div className="py-3 sm:px-4 first:sm:pl-0 last:sm:pr-0">
       <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
         {label}
       </span>
@@ -223,7 +222,7 @@ function DecisionHistory({
   const hasCollapsedHolds = compact && items.length < entry.decisions.length;
 
   return (
-    <Card className="p-5 bg-[#1b1b1b]">
+    <section className="space-y-4 border-t border-white/[0.08] pt-5">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-white">
@@ -339,7 +338,7 @@ function DecisionHistory({
           </>
         )}
       </div>
-    </Card>
+    </section>
   );
 }
 
@@ -355,7 +354,7 @@ function FeedPanel({
   const state = feedViewState(entry);
   const policy = entry.policy;
   return (
-    <Card className="p-5 bg-[#1b1b1b]">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">Current feed</span>
         <StatusBadge state={state} testId="feed-status" />
@@ -548,7 +547,7 @@ function FeedPanel({
         ))}
       </div>
       <Attribution note="Prices are rendered only when returned by the feed API." />
-    </Card>
+    </div>
   );
 }
 
@@ -590,7 +589,7 @@ function PolicyControls({
   };
 
   return (
-    <Card className="p-5 bg-[#1b1b1b]">
+    <div className="space-y-4 border-t border-white/[0.08] pt-5">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">
           Policy controls
@@ -717,7 +716,7 @@ function PolicyControls({
           )}
         </div>
       ) : null}
-    </Card>
+    </div>
   );
 }
 
@@ -727,6 +726,7 @@ export function ConsoleApp() {
   const userSelectedRef = useRef(false);
   const [tab, setTab] = useState<Tab>("overview");
   const [activeNav, setActiveNav] = useState<SidebarNav>("console");
+  const workspaceScrollRef = useRef<HTMLElement>(null);
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
@@ -798,15 +798,27 @@ export function ConsoleApp() {
   const openConsole = () => {
     setTab("overview");
     setActiveNav("console");
+    workspaceScrollRef.current?.scrollTo({ top: 0 });
   };
 
   const openPolicies = () => {
     setActiveNav("policies");
+    workspaceScrollRef.current?.scrollTo({ top: 0 });
   };
 
   const openReceipts = () => {
     setTab("receipt");
     setActiveNav("receipts");
+    workspaceScrollRef.current?.scrollTo({ top: 0 });
+  };
+
+  const handleHeaderNavigate = (href: string) => {
+    if (href === "#policy-registry") {
+      openPolicies();
+      scrollToSection("console");
+    } else if (href === "#console") {
+      openConsole();
+    }
   };
 
   const liveCount = policies.filter(
@@ -832,6 +844,7 @@ export function ConsoleApp() {
         liveCount={liveCount}
         totalCount={policies.length}
         loading={loading}
+        onNavigate={handleHeaderNavigate}
       />
 
       <HeroSection
@@ -901,8 +914,8 @@ export function ConsoleApp() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr]">
-            <aside className="hidden lg:flex flex-col justify-between border-r border-white/[0.08] bg-[#141414] p-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] lg:h-[780px]">
+            <aside className="hidden lg:flex lg:h-[780px] flex-col justify-between border-r border-white/[0.08] bg-[#141414] p-4">
               <div className="space-y-1.5">
                 <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
                   Workspace
@@ -963,7 +976,7 @@ export function ConsoleApp() {
                 </button>
               </div>
 
-              <div className="rounded-2xl border border-white/[0.08] bg-[#1b1b1b] p-3.5 text-xs space-y-1.5">
+              <div className="border-t border-white/[0.08] pt-4 text-xs space-y-1.5">
                 <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
                   Provider ingestion
                 </div>
@@ -984,7 +997,10 @@ export function ConsoleApp() {
               </div>
             </aside>
 
-            <section className="space-y-6 bg-[#171717] p-4 sm:p-6">
+            <section
+              ref={workspaceScrollRef}
+              className="space-y-6 bg-[#171717] p-4 sm:p-6 min-h-[600px] lg:min-h-0 lg:h-[780px] lg:overflow-y-auto"
+            >
               <div className="flex flex-wrap items-center gap-2 lg:hidden">
                 {(
                   [
@@ -1109,7 +1125,7 @@ export function ConsoleApp() {
               ) : (
                 <>
                   {activeNav === "console" ? (
-                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <div className="grid grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-white/[0.08] border-y border-white/[0.08] lg:grid-cols-4">
                       <Metric
                         label="Policies watched"
                         value={policies.length}
@@ -1148,8 +1164,8 @@ export function ConsoleApp() {
                   ) : null}
 
                   {activeNav !== "policies" ? (
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#141414] p-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {policies.map((policy) => {
                           const entry = entries[policy.id];
                           const state = feedViewState(entry);
@@ -1166,10 +1182,10 @@ export function ConsoleApp() {
                                 setSelectedId(policy.id);
                               }}
                               className={cn(
-                                "inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                                "inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
                                 selected
-                                  ? "border-[#d6adf2]/45 bg-[#2a2a2a] text-white"
-                                  : "border-white/[0.08] bg-[#1b1b1b] text-[#979797] hover:border-white/20 hover:text-white",
+                                  ? "bg-[#2a2a2a] text-white"
+                                  : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
                               )}
                             >
                               <span
@@ -1225,7 +1241,7 @@ export function ConsoleApp() {
                         </Button>
                       </div>
 
-                      <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
+                      <div className="overflow-hidden border-y border-white/[0.08]">
                         <div className="hidden sm:grid grid-cols-[1.5fr_0.8fr_1fr_0.55fr_1.3fr_24px] border-b border-white/[0.08] px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6a6a6a]">
                           <span>Policy</span>
                           <span>State</span>
@@ -1349,7 +1365,7 @@ export function ConsoleApp() {
                             onRetry={retrySelected}
                           />
 
-                          <div className="space-y-3">
+                          <div className="space-y-4 border-t border-white/[0.08] pt-5">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <div>
                                 <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">

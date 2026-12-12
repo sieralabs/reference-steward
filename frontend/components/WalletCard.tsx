@@ -7,7 +7,6 @@ import { usePolicyRevision } from "../lib/hooks";
 import type { FeedViewState } from "../lib/use-policy-registry";
 import { Attribution, State, StatusBadge } from "./ui";
 import { Button } from "./ui/button";
-import { Card, CardContent } from "./ui/card";
 
 export function WalletCard({
   policy,
@@ -34,11 +33,11 @@ export function WalletCard({
       : (revision?.status ?? feedState);
 
   return (
-    <Card
-      className="flex flex-col justify-between bg-[#1b1b1b] p-5"
+    <section
+      className="flex flex-col justify-between space-y-4"
       data-testid="wallet-card"
     >
-      <CardContent className="p-0 space-y-4">
+      <div className="space-y-4">
         <div className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-[0.08em] text-[#979797]">
           <span className="inline-flex items-center gap-2">
             <Wallet className="h-3.5 w-3.5 text-[#d6adf2]" />
@@ -123,9 +122,9 @@ export function WalletCard({
             Unavailable — no approved revision is being served.
           </State>
         )}
-      </CardContent>
+      </div>
 
       <Attribution note="Prices appear only when the API publishes provider-backed data." />
-    </Card>
+    </section>
   );
 }

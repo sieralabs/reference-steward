@@ -9,7 +9,6 @@ import type { FeedViewState } from "../lib/use-policy-registry";
 import { Attribution, State, StatusBadge } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card, CardContent } from "./ui/card";
 
 export function EmbedCard({
   policy,
@@ -48,11 +47,11 @@ export function EmbedCard({
   };
 
   return (
-    <Card
-      className="flex flex-col justify-between bg-[#1b1b1b] p-5"
+    <section
+      className="flex flex-col justify-between space-y-4 xl:border-l xl:border-white/[0.08] xl:pl-6"
       data-testid="embed-card"
     >
-      <CardContent className="p-0 space-y-4">
+      <div className="space-y-4">
         <div className="flex items-center justify-between gap-2 text-xs font-medium uppercase tracking-[0.08em] text-[#979797]">
           <span className="inline-flex items-center gap-2">
             <AppWindow className="h-3.5 w-3.5 text-[#74b9ff]" />
@@ -122,9 +121,9 @@ export function EmbedCard({
           </State>
         )}
 
-        <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
+        <div className="overflow-hidden rounded-xl bg-[#141414]">
           <iframe
-            className="block h-[250px] w-full border-0"
+            className="block h-[240px] w-full border-0"
             data-testid="embed-iframe"
             src={embedPath}
             title={`Publisher embed for ${policy.name}`}
@@ -148,9 +147,9 @@ export function EmbedCard({
             {copyState}
           </Button>
         </div>
-      </CardContent>
+      </div>
 
       <Attribution note="The iframe uses the same API and revision store." />
-    </Card>
+    </section>
   );
 }
