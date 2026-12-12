@@ -19,7 +19,7 @@ import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 import { Dialog, DialogContent } from "./ui/dialog";
 
-export const DASHBOARD_HREF = "#pricing";
+export const DASHBOARD_HREF = "/dashboard";
 const HEALTH_HREF = API_BASE_URL ? `${API_BASE_URL}/health` : "/health";
 
 export function BrandTile({ size = 28 }: { size?: number }) {

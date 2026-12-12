@@ -9,6 +9,7 @@ const apiPrefixes = [
   "/stream",
   "/receipt",
   "/lineage",
+  "/api",
 ];
 
 const nextConfig: NextConfig = {
