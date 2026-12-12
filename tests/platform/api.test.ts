@@ -380,4 +380,23 @@ describe("platform API", () => {
     assert.equal((await getJson("/policies/unknown")).status, 404);
     assert.equal((await getJson("/unknown-route")).status, 404);
   });
+
+  it("serves OpenAPI YAML and LLMs documentation endpoints", async () => {
+    const openapiRes = await fetch(`${baseUrl}/openapi.yaml`);
+    assert.equal(openapiRes.status, 200);
+    assert.match(openapiRes.headers.get("content-type") ?? "", /yaml/);
+    const openapiText = await openapiRes.text();
+    assert.match(openapiText, /^openapi: 3\.1\.0/m);
+    assert.match(openapiText, /\/feed\/\{id\}:/);
+
+    const llmsRes = await fetch(`${baseUrl}/llms.txt`);
+    assert.equal(llmsRes.status, 200);
+    assert.match(llmsRes.headers.get("content-type") ?? "", /text\/plain/);
+    const llmsText = await llmsRes.text();
+    assert.match(llmsText, /# Reference Steward/);
+    assert.match(llmsText, /\/openapi\.yaml/);
+
+    const headRes = await fetch(`${baseUrl}/openapi.yaml`, { method: "HEAD" });
+    assert.equal(headRes.status, 200);
+  });
 });

@@ -7,6 +7,7 @@ import {
 } from "node:http";
 import { OutboxService } from "../outbox/service";
 import { PlatformStore } from "../db/store";
+import { LLMS_TXT, OPENAPI_YAML } from "./docs";
 import {
   decisionFromEngine,
   enqueuePolicyCycle,
@@ -165,6 +166,24 @@ export function createApiServer(
       if (method === "HEAD" && !isMethodAllowed(method, ["GET", "HEAD"]))
         return;
       sendJson(request, response, 200, health());
+      return;
+    }
+
+    if (pathname === "/openapi.yaml") {
+      requireMethod(request, response, method, ["GET", "HEAD"]);
+      sendText(
+        request,
+        response,
+        200,
+        "text/yaml; charset=utf-8",
+        OPENAPI_YAML,
+      );
+      return;
+    }
+
+    if (pathname === "/llms.txt") {
+      requireMethod(request, response, method, ["GET", "HEAD"]);
+      sendText(request, response, 200, "text/plain; charset=utf-8", LLMS_TXT);
       return;
     }
 
@@ -961,6 +980,8 @@ export function createApiServer(
 function isApiPath(pathname: string): boolean {
   return (
     pathname === "/health" ||
+    pathname === "/openapi.yaml" ||
+    pathname === "/llms.txt" ||
     pathname === "/stream" ||
     pathname === "/admin/cycle" ||
     pathname === "/policies" ||
@@ -1019,6 +1040,21 @@ function sendJson(
     "content-type": "application/json; charset=utf-8",
     "cache-control": "no-store",
     ...headers,
+  });
+  if ((request.method ?? "GET").toUpperCase() === "HEAD") response.end();
+  else response.end(body);
+}
+
+function sendText(
+  request: IncomingMessage,
+  response: ServerResponse,
+  status: number,
+  contentType: string,
+  body: string,
+): void {
+  response.writeHead(status, {
+    "content-type": contentType,
+    "cache-control": "public, max-age=300",
   });
   if ((request.method ?? "GET").toUpperCase() === "HEAD") response.end();
   else response.end(body);

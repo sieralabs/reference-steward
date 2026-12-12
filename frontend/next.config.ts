@@ -4,6 +4,8 @@ const proxyTarget = process.env.STEWARD_API_PROXY_TARGET?.replace(/\/+$/, "");
 
 const apiPrefixes = [
   "/health",
+  "/openapi.yaml",
+  "/llms.txt",
   "/policies",
   "/feed",
   "/stream",

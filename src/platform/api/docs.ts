@@ -1,0 +1,171 @@
+export const OPENAPI_YAML = `openapi: 3.1.0
+info:
+  title: Reference Steward API
+  version: 0.1.0
+  description: >
+    Autonomous market-data feed steward for long-tail Solana markets with
+    exact-mint identity validation, N-pool corroboration, Ed25519 signed
+    policies and feed revisions, and Solana Devnet Memo evidence receipts.
+  license:
+    name: MIT
+    url: https://github.com/sieralabs/reference-steward
+servers:
+  - url: https://steward.sieralabs.com
+    description: Production host
+paths:
+  /health:
+    get:
+      summary: Runtime health, signer mode, and provider ingestion status
+      responses:
+        "200":
+          description: Service health summary
+  /policies:
+    get:
+      summary: List admitted feed governance policies
+      responses:
+        "200":
+          description: JSON array of policies
+    post:
+      summary: Register or update an Ed25519-signed policy version
+      responses:
+        "201":
+          description: Created initial policy version
+        "200":
+          description: Stored updated policy version
+  /policies/{id}:
+    get:
+      summary: Get active policy and latest signed revision
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Policy object with approved pools and signer metadata
+  /policies/{id}/versions:
+    get:
+      summary: List all retained signed versions of a policy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Array of retained policy versions
+  /feed/{id}:
+    get:
+      summary: Get the latest verified or held feed state for a policy
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Current revision with priceUsd, evidenceHash, and signature
+  /feed/{id}/history:
+    get:
+      summary: List historical feed revisions and stewardship decisions
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Ordered list of decisions and revisions
+  /feed/{id}/simulate:
+    post:
+      summary: Dry-run a synthetic pool observation against policy guardrails
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Resulting decision action without mutating durable state
+  /receipt/{id}:
+    get:
+      summary: Retrieve evidence bundle hash and Solana Devnet Memo anchor proof
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Evidence receipt with memoStatus, memoSignature, and explorerUrl
+  /lineage/{id}:
+    get:
+      summary: Inspect full decision, revision, observations, and receipt lineage
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Complete lineage audit payload
+  /stream:
+    get:
+      summary: Server-Sent Events stream of signed feed revisions
+      responses:
+        "200":
+          description: text/event-stream feed updates
+  /api/billing/plans:
+    get:
+      summary: List API pricing plans and quotas
+      responses:
+        "200":
+          description: Tier list and treasury details
+  /openapi.yaml:
+    get:
+      summary: OpenAPI 3.1 specification (YAML)
+      responses:
+        "200":
+          description: OpenAPI YAML document
+  /llms.txt:
+    get:
+      summary: Plain-text documentation guide for LLM agents
+      responses:
+        "200":
+          description: Plain-text llms.txt reference
+`;
+
+export const LLMS_TXT = `# Reference Steward
+> Fail-closed autonomous market-data feed steward for long-tail Solana pools.
+
+Host: https://steward.sieralabs.com
+Repository: https://github.com/sieralabs/reference-steward
+OpenAPI: https://steward.sieralabs.com/openapi.yaml
+
+## What Reference Steward Does
+Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onchain API, enforces strict exact-mint identity checks, N-pool corroboration, and hysteresis before publishing or switching a feed revision, and signs both policies and revisions with Ed25519. Each published or held decision's deterministic evidence hash is anchored on Solana Devnet via SPL Memo.
+
+## Live Policies
+- \`punch-sol\`: PUNCH/SOL (PumpSwap + Raydium CLMM, 2-pool corroboration)
+- \`fartcoin-sol\`: FARTCOIN/SOL (PumpSwap + Raydium, 2-pool corroboration)
+- \`wsol-usdc\`: wSOL/USDC (Orca + Raydium CLMM + Raydium, 2-pool corroboration)
+
+## Primary Endpoints
+- \`GET /health\` — Runtime status, Ed25519 signer mode, policy/observation/decision counts.
+- \`GET /policies\` — List active Ed25519-signed governance policies.
+- \`POST /policies\` — Submit a newly versioned Ed25519-signed policy draft.
+- \`GET /feed/{id}\` — Latest feed revision (\`status\`, \`priceUsd\`, \`activePoolAddress\`, \`evidenceHash\`, \`signature\`).
+- \`GET /feed/{id}/history\` — Revision & decision history.
+- \`POST /feed/{id}/simulate\` — Non-mutating guardrail dry-run simulator.
+- \`GET /receipt/{id}\` — Cryptographic evidence bundle + Solana Devnet Memo transaction signature & explorer URL.
+- \`GET /lineage/{id}\` — Full lineage from CoinGecko pool observations -> decision -> signed revision -> Devnet Memo receipt.
+- \`GET /stream\` — SSE real-time revision stream.
+- \`GET /openapi.yaml\` — Machine-readable OpenAPI 3.1 YAML specification.
+`;
