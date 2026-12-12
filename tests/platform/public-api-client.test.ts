@@ -73,7 +73,10 @@ describe("ReferenceStewardClient public API", () => {
   });
 
   it("fetches the latest receipt with an optional policy filter", async () => {
-    const { calls, fetchMock } = mockFetch({ id: "receipt:decision" });
+    const { calls, fetchMock } = mockFetch({
+      id: "receipt:decision",
+      policyId: "wsol-usdc",
+    });
     const client = new ReferenceStewardClient({
       baseUrl: "https://example.test",
       fetch: fetchMock,
@@ -81,10 +84,41 @@ describe("ReferenceStewardClient public API", () => {
 
     assert.deepEqual(await client.latestReceipt("wsol-usdc"), {
       id: "receipt:decision",
+      policyId: "wsol-usdc",
     });
     assert.equal(
       calls[0]?.url,
       "https://example.test/receipt/latest?policyId=wsol-usdc",
+    );
+  });
+
+  it("rejects blank scoped receipt filters before sending a request", async () => {
+    const { calls, fetchMock } = mockFetch({ id: "receipt:global" });
+    const client = new ReferenceStewardClient({
+      baseUrl: "https://example.test",
+      fetch: fetchMock,
+    });
+
+    await assert.rejects(
+      () => client.latestReceipt("   "),
+      /policyId must be non-empty/,
+    );
+    assert.equal(calls.length, 0);
+  });
+
+  it("rejects a scoped receipt returned for another policy", async () => {
+    const { fetchMock } = mockFetch({
+      id: "receipt:global",
+      policyId: "another-policy",
+    });
+    const client = new ReferenceStewardClient({
+      baseUrl: "https://example.test",
+      fetch: fetchMock,
+    });
+
+    await assert.rejects(
+      () => client.latestReceipt("wsol-usdc"),
+      /receipt policy mismatch/,
     );
   });
 

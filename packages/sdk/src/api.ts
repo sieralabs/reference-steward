@@ -177,9 +177,24 @@ export class ReferenceStewardClient {
   }
 
   /** GET /receipt/latest — latest evidence receipt, optionally filtered by policy. */
-  latestReceipt(policyId?: string): Promise<EvidenceReceipt> {
-    const query = policyId ? `?policyId=${encodeURIComponent(policyId)}` : "";
-    return this.request("GET", `/receipt/latest${query}`);
+  async latestReceipt(policyId?: string): Promise<EvidenceReceipt> {
+    const scopedPolicyId = policyId?.trim();
+    if (policyId !== undefined && !scopedPolicyId) {
+      throw new Error("Reference Steward receipt policyId must be non-empty");
+    }
+    const query = scopedPolicyId
+      ? `?policyId=${encodeURIComponent(scopedPolicyId)}`
+      : "";
+    const receipt = await this.request<EvidenceReceipt>(
+      "GET",
+      `/receipt/latest${query}`,
+    );
+    if (scopedPolicyId && receipt.policyId !== scopedPolicyId) {
+      throw new Error(
+        `Reference Steward receipt policy mismatch: expected ${scopedPolicyId}, received ${receipt.policyId}`,
+      );
+    }
+    return receipt;
   }
 
   /**
