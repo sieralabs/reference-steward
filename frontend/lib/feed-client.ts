@@ -192,15 +192,22 @@ export class RestSseFeedClient implements FeedClient {
 
   async simulate(policyId: string, observation: unknown): Promise<Decision> {
     const path = `/policies/${encodeURIComponent(policyId)}/simulate`;
+    const payload = Array.isArray(observation)
+      ? { observations: observation }
+      : { observation };
     try {
       const body = await this.request(path, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ observation }),
+        body: JSON.stringify(payload),
       });
       return normalizeDecision(body);
     } catch (error) {
-      if (error instanceof ApiClientError && error.status === 405) {
+      if (
+        !Array.isArray(observation) &&
+        error instanceof ApiClientError &&
+        error.status === 405
+      ) {
         const body = await this.request(
           `${path}?observation=${encodeURIComponent(JSON.stringify(observation))}`,
         );

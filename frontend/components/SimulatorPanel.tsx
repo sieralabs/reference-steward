@@ -10,20 +10,80 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 
-function draftFromPolicy(policy: Policy): string {
+function makePoolObservation(
+  policy: Policy,
+  poolAddress: string,
+  index: number,
+  options: { fetchedAt: string; baseMint?: string; priceUsd?: number },
+) {
+  const price = options.priceUsd ?? (index === 0 ? 58.12 : 58.14);
+  const candleTime = new Date(
+    Date.parse(options.fetchedAt) - 60_000,
+  ).toISOString();
+  return {
+    id: `sim-obs-${policy.id}-${index + 1}`,
+    network: policy.network,
+    baseMint: options.baseMint ?? policy.baseMint,
+    quoteMint: policy.quoteMint,
+    poolAddress,
+    dex: index === 0 ? "orca" : "raydium",
+    fetchedAt: options.fetchedAt,
+    source: "coingecko",
+    priceUsd: price,
+    trades: [
+      {
+        id: `sim-trade-${index + 1}`,
+        price,
+        volume: 125.5,
+        side: "buy",
+        timestamp: options.fetchedAt,
+      },
+    ],
+    candles: [
+      {
+        timestamp: candleTime,
+        open: price - 0.05,
+        high: price + 0.08,
+        low: price - 0.09,
+        close: price,
+        volume: 2450,
+        complete: true,
+      },
+    ],
+  };
+}
+
+function buildScenarioDraft(
+  policy: Policy,
+  scenario: "live" | "stale" | "spoof",
+): string {
+  const nowMs = Date.now();
+  const fetchedAt =
+    scenario === "stale"
+      ? new Date(
+          nowMs -
+            Math.max(
+              2 * 3_600_000,
+              (policy.maxObservationAgeMs ?? 300_000) + 60_000,
+            ),
+        ).toISOString()
+      : new Date(nowMs - 15_000).toISOString();
+  const threshold = Math.max(1, policy.corroborationThreshold ?? 1);
+  const pools =
+    scenario === "live" &&
+    policy.approvedPools.length >= threshold &&
+    threshold > 1
+      ? policy.approvedPools.slice(0, threshold)
+      : [policy.approvedPools[0] ?? ""];
+  const baseMint =
+    scenario === "spoof"
+      ? "SpoofedSymbolMint1111111111111111111111111111"
+      : policy.baseMint;
+  const observations = pools.map((poolAddress, index) =>
+    makePoolObservation(policy, poolAddress, index, { fetchedAt, baseMint }),
+  );
   return JSON.stringify(
-    {
-      id: "manual-observation",
-      network: policy.network,
-      baseMint: policy.baseMint,
-      quoteMint: policy.quoteMint,
-      poolAddress: policy.approvedPools[0] ?? "",
-      dex: "",
-      fetchedAt: "",
-      source: "manual",
-      trades: [],
-      candles: [],
-    },
+    observations.length === 1 ? observations[0] : observations,
     null,
     2,
   );
@@ -31,13 +91,15 @@ function draftFromPolicy(policy: Policy): string {
 
 export function SimulatorPanel({ policy }: { policy: Policy }) {
   const [draft, setDraft] = useState("");
+  const [scenario, setScenario] = useState<"live" | "stale" | "spoof">("live");
   const [draftError, setDraftError] = useState<string | null>(null);
   const [result, setResult] = useState<Decision | null>(null);
   const [resultError, setResultError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    setDraft(draftFromPolicy(policy));
+    setScenario("live");
+    setDraft(buildScenarioDraft(policy, "live"));
     setDraftError(null);
     setResult(null);
     setResultError(null);
@@ -48,8 +110,18 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
   const parseDraft = (): unknown | null => {
     try {
       const value: unknown = JSON.parse(draft);
-      if (!value || typeof value !== "object" || Array.isArray(value)) {
-        setDraftError("The observation must be a JSON object.");
+      const isValidObj =
+        Boolean(value) && typeof value === "object" && !Array.isArray(value);
+      const isValidArr =
+        Array.isArray(value) &&
+        value.length > 0 &&
+        value.every(
+          (item) => item && typeof item === "object" && !Array.isArray(item),
+        );
+      if (!isValidObj && !isValidArr) {
+        setDraftError(
+          "Provide an observation JSON object or non-empty array of observations.",
+        );
         return null;
       }
       setDraftError(null);
@@ -62,20 +134,27 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
     }
   };
 
-  const reset = () => {
-    setDraft(draftFromPolicy(policy));
+  const applyScenario = (next: "live" | "stale" | "spoof") => {
+    setScenario(next);
+    setDraft(buildScenarioDraft(policy, next));
     setDraftError(null);
     setResult(null);
     setResultError(null);
   };
 
+  const reset = () => applyScenario("live");
+
   const useCurrentTime = () => {
     const value = parseDraft();
-    if (!value || typeof value !== "object") return;
-    const next = {
-      ...(value as Record<string, unknown>),
-      fetchedAt: new Date().toISOString(),
-    };
+    if (!value) return;
+    const nowIso = new Date().toISOString();
+    const bump = (item: Record<string, unknown>) => ({
+      ...item,
+      fetchedAt: nowIso,
+    });
+    const next = Array.isArray(value)
+      ? value.map((item) => bump(item as Record<string, unknown>))
+      : bump(value as Record<string, unknown>);
     setDraft(JSON.stringify(next, null, 2));
   };
 
@@ -113,6 +192,36 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
         . The backend policy engine remains authoritative. A hold or refusal is
         a valid result; no decision is invented in the browser.
       </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
+          Scenarios:
+        </span>
+        <Button
+          type="button"
+          size="sm"
+          variant={scenario === "live" ? "lavender" : "outline"}
+          onClick={() => applyScenario("live")}
+        >
+          Live pool (Publish)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={scenario === "stale" ? "lavender" : "outline"}
+          onClick={() => applyScenario("stale")}
+        >
+          Stale pool (Hold)
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant={scenario === "spoof" ? "lavender" : "outline"}
+          onClick={() => applyScenario("spoof")}
+        >
+          Impostor mint (Reject)
+        </Button>
+      </div>
 
       <div className="space-y-1.5">
         <label

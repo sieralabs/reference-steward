@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, X } from "lucide-react";
+import { KeyRound, Sparkles, X } from "lucide-react";
+import { signPolicyDraftInBrowser } from "../lib/browser-ed25519";
 import type { ApiError, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { ErrorNote, State } from "./ui";
@@ -33,16 +34,16 @@ function editDraft(policy: Policy): string {
 
 const NEW_DRAFT = JSON.stringify(
   {
-    id: "",
-    name: "New policy",
+    id: "custom-solana-policy",
+    name: "Custom Solana Feed",
     network: "solana",
-    baseMint: "",
-    quoteMint: "",
-    approvedPools: [],
+    baseMint: "So11111111111111111111111111111111111111112",
+    quoteMint: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    approvedPools: ["Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE"],
     corroborationThreshold: 1,
     hysteresisWindow: 1,
     version: 1,
-    signerPublicKey: "",
+    signerPublicKey: "click-sign-in-browser",
     maxObservationAgeMs: 300000,
     holdAfterFailures: 2,
   },
@@ -103,7 +104,10 @@ export function PolicyEditor({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const mode: Mode = policy ? "edit" : "create";
+  const [submitMode, setSubmitMode] = useState<Mode>(
+    policy ? "edit" : "create",
+  );
+  const mode = submitMode;
   const [draft, setDraft] = useState(policy ? editDraft(policy) : NEW_DRAFT);
   const [signature, setSignature] = useState("");
   const [message, setMessage] = useState<string | null>(null);
@@ -111,7 +115,9 @@ export function PolicyEditor({
   const [error, setError] = useState<ApiError | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const parse = (): Record<string, unknown> | null => {
+  const parse = (
+    allowPlaceholderSigner = false,
+  ): Record<string, unknown> | null => {
     try {
       const value: unknown = JSON.parse(draft);
       const found = validateDraft(value);
@@ -123,12 +129,53 @@ export function PolicyEditor({
         Array.isArray(value)
       )
         return null;
-      return value as Record<string, unknown>;
+      const record = value as Record<string, unknown>;
+      if (
+        !allowPlaceholderSigner &&
+        record.signerPublicKey === "click-sign-in-browser"
+      ) {
+        setIssues([
+          "Click 'Sign in browser (Ed25519)' or set your signerPublicKey.",
+        ]);
+        return null;
+      }
+      return record;
     } catch (cause) {
       setIssues([
         `Invalid JSON: ${cause instanceof Error ? cause.message : "unknown parse error"}`,
       ]);
       return null;
+    }
+  };
+
+  const signInBrowser = async (forkAsNewVersion1: boolean) => {
+    setError(null);
+    const parsed = parse(true);
+    if (!parsed) return;
+    try {
+      const candidate: Record<string, unknown> = forkAsNewVersion1
+        ? {
+            ...parsed,
+            id: `${String(parsed.id).replace(/-fork.*$/, "")}-fork-${Date.now().toString(36)}`,
+            version: 1,
+          }
+        : parsed;
+      const signed = await signPolicyDraftInBrowser(candidate);
+      setDraft(JSON.stringify(signed.signedDraft, null, 2));
+      setSignature(signed.signature);
+      if (forkAsNewVersion1) setSubmitMode("create");
+      setIssues([]);
+      setMessage(
+        forkAsNewVersion1
+          ? "Forked as v1 and signed with your browser Ed25519 key. Click Submit signed policy to save."
+          : "Signed with your browser Ed25519 session key. Click Submit signed policy to save.",
+      );
+    } catch (cause) {
+      setIssues([
+        cause instanceof Error
+          ? cause.message
+          : "Browser Ed25519 signing failed.",
+      ]);
     }
   };
 
@@ -209,11 +256,33 @@ export function PolicyEditor({
           {mode === "edit" ? "Edit policy" : "New policy"}
         </h2>
         <p className="mt-2 text-xs leading-relaxed text-[#979797]">
-          This console does not hold signing keys. The backend verifies the
-          Ed25519 signature over the exact policy payload and persists a new
-          version; submission failures are shown below and are never reported as
-          fake success.
+          The backend verifies a real Ed25519 signature over the canonical
+          policy payload before saving. Paste an external operator signature, or
+          use the built-in browser WebCrypto Ed25519 signer to test new or
+          forked policies end-to-end.
         </p>
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          {mode === "edit" ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="lavender"
+              onClick={() => void signInBrowser(true)}
+            >
+              <Sparkles className="h-3.5 w-3.5" /> Fork as v1 &amp; sign in
+              browser
+            </Button>
+          ) : null}
+          <Button
+            type="button"
+            size="sm"
+            variant={mode === "create" ? "lavender" : "outline"}
+            onClick={() => void signInBrowser(false)}
+          >
+            <KeyRound className="h-3.5 w-3.5" /> Sign in browser (Ed25519)
+          </Button>
+        </div>
 
         <div className="mt-5 space-y-4">
           <div className="space-y-1.5">
