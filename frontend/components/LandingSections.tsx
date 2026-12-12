@@ -752,6 +752,26 @@ export function FaqAndFooter({
                       GitHub Repository
                     </a>
                   </li>
+                  <li>
+                    <a
+                      href="/openapi.yaml"
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="hover:text-white"
+                    >
+                      OpenAPI YAML
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="/llms.txt"
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="hover:text-white"
+                    >
+                      LLMs Guide (/llms.txt)
+                    </a>
+                  </li>
                 </ul>
               </div>
             </div>
