@@ -40,6 +40,7 @@ export interface WalletSelection {
 interface LegacySolanaProvider {
   isPhantom?: boolean;
   isSolflare?: boolean;
+  isBackpack?: boolean;
   connect(): Promise<{ publicKey?: { toString(): string } }>;
   signMessage?(
     message: Uint8Array,
@@ -48,19 +49,15 @@ interface LegacySolanaProvider {
   signTransaction?(transaction: Transaction): Promise<Transaction>;
 }
 
-function encodeBase58(bytes: Uint8Array): string {
-  let num = 0n;
-  for (const byte of bytes) num = num * 256n + BigInt(byte);
-  let out = "";
-  while (num > 0n) {
-    out = BASE58_ALPHABET[Number(num % 58n)] + out;
-    num /= 58n;
-  }
-  for (const byte of bytes) {
-    if (byte !== 0) break;
-    out = `1${out}`;
-  }
-  return out || "1";
+const PREFERRED_WALLET_ORDER = ["solflare", "phantom", "backpack"];
+
+function walletSortRank(name: string): number {
+  const lower = name.toLowerCase();
+  const idx = PREFERRED_WALLET_ORDER.findIndex((target) =>
+    lower.includes(target),
+  );
+  if (idx >= 0) return idx;
+  return lower.includes("metamask") ? 50 : 20;
 }
 
 function isSolanaWallet(wallet: StandardWalletLike): boolean {
@@ -93,15 +90,31 @@ export function discoverSolanaWallets(): StandardWalletLike[] {
 
   const win = window as Window & {
     solflare?: LegacySolanaProvider;
+    phantom?: { solana?: LegacySolanaProvider };
+    backpack?: { solana?: LegacySolanaProvider } & LegacySolanaProvider;
     solana?: LegacySolanaProvider;
   };
-  for (const provider of [win.solflare, win.solana]) {
+  const legacyCandidates: Array<{
+    provider: LegacySolanaProvider | undefined;
+    fallbackName: string;
+  }> = [
+    { provider: win.solflare, fallbackName: "Solflare" },
+    { provider: win.phantom?.solana, fallbackName: "Phantom" },
+    {
+      provider: win.backpack?.solana ?? win.backpack,
+      fallbackName: "Backpack",
+    },
+    { provider: win.solana, fallbackName: "Solana Wallet" },
+  ];
+  for (const { provider, fallbackName } of legacyCandidates) {
     if (!provider?.connect) continue;
     const name = provider.isSolflare
       ? "Solflare"
       : provider.isPhantom
         ? "Phantom"
-        : "Solana Wallet";
+        : provider.isBackpack
+          ? "Backpack"
+          : fallbackName;
     if (seen.has(name)) continue;
     seen.add(name);
     discovered.push({
@@ -159,7 +172,45 @@ export function discoverSolanaWallets(): StandardWalletLike[] {
     });
   }
 
-  return discovered;
+  return discovered.sort(
+    (left, right) => walletSortRank(left.name) - walletSortRank(right.name),
+  );
+}
+
+export function subscribeSolanaWallets(
+  onChange: (wallets: StandardWalletLike[]) => void,
+): () => void {
+  if (typeof window === "undefined") return () => {};
+  try {
+    const walletsApi = getWallets();
+    const offRegister = walletsApi.on("register", () =>
+      onChange(discoverSolanaWallets()),
+    );
+    const offUnregister = walletsApi.on("unregister", () =>
+      onChange(discoverSolanaWallets()),
+    );
+    return () => {
+      offRegister();
+      offUnregister();
+    };
+  } catch {
+    return () => {};
+  }
+}
+
+function encodeBase58(bytes: Uint8Array): string {
+  let num = 0n;
+  for (const byte of bytes) num = num * 256n + BigInt(byte);
+  let out = "";
+  while (num > 0n) {
+    out = BASE58_ALPHABET[Number(num % 58n)] + out;
+    num /= 58n;
+  }
+  for (const byte of bytes) {
+    if (byte !== 0) break;
+    out = `1${out}`;
+  }
+  return out || "1";
 }
 
 export async function connectSolanaWallet(

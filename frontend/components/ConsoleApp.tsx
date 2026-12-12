@@ -254,20 +254,26 @@ function DecisionHistory({
           </div>
         ) : null}
       </div>
-      <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto pr-1">
+      <div className="mt-3 max-h-[420px] divide-y divide-white/[0.06] overflow-y-auto pr-1">
         {entry.historyLoading ? (
-          <State kind="loading">Loading decision history…</State>
+          <div className="py-2">
+            <State kind="loading">Loading decision history…</State>
+          </div>
         ) : entry.historyError ? (
-          <ErrorNote error={entry.historyError} onRetry={onRetry} />
+          <div className="py-2">
+            <ErrorNote error={entry.historyError} onRetry={onRetry} />
+          </div>
         ) : entry.decisions.length === 0 ? (
-          <State kind="empty">No decisions recorded for this policy.</State>
+          <div className="py-2">
+            <State kind="empty">No decisions recorded for this policy.</State>
+          </div>
         ) : (
           <>
             {visibleItems.map((item) =>
               item.kind === "hold-streak" ? (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#ff9412]/25 bg-[#141414]/70 px-3.5 py-2 text-xs text-[#ffb457]"
+                  className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs text-[#ffb457]"
                 >
                   <span>
                     +{item.count} repeated hold checks collapsed ({item.reason})
@@ -279,7 +285,7 @@ function DecisionHistory({
                 </div>
               ) : (
                 <div
-                  className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.06] bg-[#141414] px-3.5 py-2.5 sm:grid-cols-[92px_1fr_auto] sm:items-center"
+                  className="grid grid-cols-1 gap-2 py-3 sm:grid-cols-[92px_1fr_auto] sm:items-center"
                   key={item.decision.id}
                 >
                   <div>
@@ -367,7 +373,7 @@ function FeedPanel({
                 Unavailable — no fresh corroborated source is serving data.
               </State>
             ) : (
-              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#31cf76]/20 bg-[#141414] p-4 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-4 border-b border-white/[0.06] pb-4 sm:grid-cols-3">
                 <div>
                   <small className="block text-[11px] text-[#979797]">
                     Serving price
@@ -404,7 +410,7 @@ function FeedPanel({
               </p>
             ) : null}
 
-            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[120px_1fr]">
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 text-xs sm:grid-cols-[120px_1fr]">
               <dt className="text-[#979797]">Base mint</dt>
               <dd className="flex items-center justify-between gap-2 min-w-0">
                 <code className="break font-mono text-[#dcdcdc]">
@@ -604,7 +610,7 @@ function PolicyControls({
           </Button>
         </div>
       </div>
-      <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[135px_1fr]">
+      <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-2.5 text-xs sm:grid-cols-[135px_1fr]">
         <dt className="text-[#979797]">Exact identity</dt>
         <dd className="space-y-1 min-w-0">
           <code className="block break font-mono text-[#dcdcdc]">
@@ -664,7 +670,7 @@ function PolicyControls({
         </dd>
       </dl>
       {versionsOpen ? (
-        <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#141414] p-4 space-y-2.5">
+        <div className="mt-4 border-t border-white/[0.06] pt-4 space-y-2.5">
           <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-white">
               Retained signed versions
@@ -688,11 +694,11 @@ function PolicyControls({
           ) : !versions || versions.length === 0 ? (
             <State kind="empty">No retained policy versions returned.</State>
           ) : (
-            <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
+            <div className="max-h-44 divide-y divide-white/[0.06] overflow-y-auto pr-1 text-xs">
               {versions.map((ver) => (
                 <div
                   key={`${ver.id}:v${ver.version ?? "0"}`}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#1b1b1b] px-3 py-2"
+                  className="flex flex-wrap items-center justify-between gap-2 py-2"
                 >
                   <span className="font-mono font-semibold text-white">
                     v{ver.version ?? "?"}
@@ -826,9 +832,17 @@ export function ConsoleApp() {
 
   return (
     <div className="min-h-screen bg-[#1a1a1a] text-white">
-      <LandingHeader liveCount={liveCount} totalCount={policies.length} />
+      <LandingHeader
+        liveCount={liveCount}
+        totalCount={policies.length}
+        loading={loading}
+      />
 
-      <HeroSection policiesCount={policies.length} liveCount={liveCount} />
+      <HeroSection
+        policiesCount={policies.length}
+        liveCount={liveCount}
+        loading={loading}
+      />
 
       <main
         id="console"

@@ -60,9 +60,11 @@ const NAV_ITEMS = [
 export function LandingHeader({
   liveCount,
   totalCount,
+  loading = false,
 }: {
   liveCount: number;
   totalCount: number;
+  loading?: boolean;
 }) {
   const [stuck, setStuck] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -116,10 +118,16 @@ export function LandingHeader({
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  liveCount > 0 ? "bg-[#31cf76]" : "bg-[#ff9412]",
+                  loading && totalCount === 0
+                    ? "bg-[#979797]"
+                    : liveCount > 0
+                      ? "bg-[#31cf76]"
+                      : "bg-[#ff9412]",
                 )}
               />
-              {liveCount}/{totalCount} live
+              {loading && totalCount === 0
+                ? "Loading feeds…"
+                : `${liveCount}/${totalCount} live`}
             </span>
             <Button
               size="sm"
@@ -231,9 +239,11 @@ export function SponsorBadgesStrip({ className }: { className?: string }) {
 export function HeroSection({
   policiesCount,
   liveCount,
+  loading = false,
 }: {
   policiesCount: number;
   liveCount: number;
+  loading?: boolean;
 }) {
   return (
     <section
@@ -248,10 +258,12 @@ export function HeroSection({
           <Badge variant="light" className="px-2 py-0.5 text-[10px]">
             LIVE
           </Badge>
-          <span>Exact-Mint Solana Market Steward</span>
+          <span>Exact-Mint Solana Price Feeds</span>
           <span className="hidden sm:inline text-[#6a6a6a]">·</span>
           <span className="font-mono text-[#d6adf2] tabular-nums">
-            {liveCount}/{policiesCount} feeds corroborated
+            {loading && policiesCount === 0
+              ? "Syncing policy feeds…"
+              : `${liveCount}/${policiesCount} feeds corroborated`}
           </span>
         </div>
 
@@ -262,11 +274,11 @@ export function HeroSection({
         </h1>
 
         <p className="mx-auto mt-5 max-w-2xl text-[15px] sm:text-[18px] leading-[1.55] text-[#dcdcdc]">
-          Deterministic market-data operations for Solana tokens. Verify exact
-          Base58 mint pairs from{" "}
-          <span className="font-medium text-white">CoinGecko Pro</span>, enforce
-          hysteresis switching, and fail closed to unavailable whenever evidence
-          goes stale.
+          Built for Solana DEXs, wallets, and trading agents: verify exact
+          Base58 token mints across{" "}
+          <span className="font-medium text-white">CoinGecko Pro</span> pools,
+          block spoofing &amp; stale liquidity, and audit every decision with
+          SHA-256 evidence bundles.
         </p>
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
@@ -530,7 +542,7 @@ export function PricingSection() {
               className="mt-6 w-full"
               asChild
             >
-              <a href={DASHBOARD_HREF}>{tier.cta}</a>
+              <a href={`${DASHBOARD_HREF}?plan=${tier.id}`}>{tier.cta}</a>
             </Button>
           </Card>
         ))}
@@ -622,7 +634,7 @@ export function FaqAndFooter({
           </h2>
           <p className="mx-auto mt-3 max-w-xl text-sm sm:text-base text-[#dcdcdc]">
             Run Reference Steward against exact Solana mints with replayable
-            CoinGecko evidence and cryptographic receipts.
+            CoinGecko evidence and SHA-256 audit bundles.
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
             <Button size="lg" asChild>

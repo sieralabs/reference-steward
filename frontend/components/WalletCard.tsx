@@ -80,7 +80,7 @@ export function WalletCard({
                 revision.
               </p>
             ) : null}
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#141414] px-3.5 py-2.5 text-sm">
+            <div className="flex items-center justify-between gap-2 border-y border-white/[0.06] py-2.5 text-sm">
               <span
                 data-testid="wallet-revision"
                 className="font-mono text-xs text-[#dcdcdc] tabular-nums"
