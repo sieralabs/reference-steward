@@ -77,3 +77,6 @@ Follow [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md). The systemd unit runs the absol
 2026-12-12 19:34 WIB — [reference-steward] [docs] — constrained simulator observation schema to required live API fields, verified formatting, types, and tests — passed.
 2026-12-12 19:39 WIB — [reference-steward] [docs] — documented required simulator input alternatives and missing-input response, verified formatting, types, and tests — passed.
 2026-12-12 19:45 WIB — [reference-steward] [docs] — aligned simulator schema validation details with live input constraints, verified formatting, types, and tests — passed.
+2026-12-12 21:42 WIB — [reference-steward] [health] — clarified provider ingestion as scheduled periodic execution with mode, cycle state, and poll intervals — passed.
+2026-12-12 21:42 WIB — [reference-steward] [sdk] — prepared @reference-steward/sdk for public npm publishing and updated SDK tutorial installation guidance — passed.
+2026-12-12 21:47 WIB — [reference-steward] [verification] — verified build, tests, local health and sdk-mcp endpoints, live SDK quickstart, and npm pack dry-run — passed.

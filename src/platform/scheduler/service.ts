@@ -14,7 +14,14 @@ export class StewardScheduler {
   private timer?: ReturnType<typeof setInterval>;
   private running?: Promise<void>;
 
-  constructor(private readonly options: SchedulerOptions) {}
+  constructor(private readonly options: SchedulerOptions) {
+    const intervalMs = options.intervalMs ?? 60_000;
+    if (!Number.isFinite(intervalMs) || intervalMs > 2_147_483_647) {
+      throw new RangeError(
+        `Scheduler interval must be a finite number no greater than 2147483647ms, received ${intervalMs}`,
+      );
+    }
+  }
 
   start(): void {
     if (this.timer) return;
@@ -57,5 +64,9 @@ export class StewardScheduler {
 
   get isRunning(): boolean {
     return this.running !== undefined;
+  }
+
+  get isScheduled(): boolean {
+    return this.timer !== undefined;
   }
 }

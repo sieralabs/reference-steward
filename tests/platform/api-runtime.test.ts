@@ -5,6 +5,33 @@ import { join } from "node:path";
 import { startRuntime, type RuntimeHandle } from "../../src/runtime/server";
 
 describe("runtime server", () => {
+  it("rejects unsupported scheduler intervals during startup", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "steward-runtime-invalid-"));
+    try {
+      await assert.rejects(
+        () =>
+          startRuntime({
+            cwd: dir,
+            env: {
+              ...process.env,
+              NODE_ENV: "test",
+              NEXT_DISABLED: "1",
+              STEWARD_DB_PATH: join(dir, "invalid.sqlite"),
+              OUTBOX_DRAIN_INTERVAL_MS: "2147483648",
+            },
+            port: 0,
+            host: "127.0.0.1",
+            frontend: false,
+            loadEnv: false,
+            logger: { info: () => undefined, error: () => undefined },
+          }),
+        /Scheduler interval/,
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("opens SQLite, seeds only with SEED_DEMO, and shuts down cleanly", async () => {
     const dir = mkdtempSync(join(tmpdir(), "steward-runtime-"));
     const env: NodeJS.ProcessEnv = {

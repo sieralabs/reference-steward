@@ -41,7 +41,14 @@ export interface CoinGeckoProvider {
 
 export interface ProviderStatus {
   enabled: boolean;
+  /** True only while a metadata or evidence cycle is actively executing. */
   running: boolean;
+  /** Provider ingestion is periodic rather than a continuously running stream. */
+  mode: "scheduled";
+  /** Current scheduling state: running-cycle, waiting-for-next-cycle, or stopped. */
+  status: "running-cycle" | "waiting-for-next-cycle" | "stopped";
+  metadataPollIntervalMs: number;
+  evidencePollIntervalMs: number;
   lastMetadataAt: string | null;
   lastEvidenceAt: string | null;
   lastError: string | null;
@@ -389,6 +396,8 @@ export class ProviderIngestion {
   private readonly metadataScheduler: StewardScheduler;
   private readonly evidenceScheduler: StewardScheduler;
   private readonly policiesPerCycle: number;
+  private readonly metadataPollIntervalMs: number;
+  private readonly evidencePollIntervalMs: number;
   private readonly admittedPolicyIds?: ReadonlySet<string>;
   private readonly admittedPolicySigners?: ReadonlyMap<string, string>;
   private readonly metadataMaxAgeMs: number;
@@ -417,6 +426,14 @@ export class ProviderIngestion {
     this.ledger = options.ledger;
     this.logger = options.logger ?? DEFAULT_LOGGER;
     this.policiesPerCycle = Math.max(1, options.policiesPerCycle ?? 3);
+    this.metadataPollIntervalMs = Math.max(
+      0,
+      options.metadataIntervalMs ?? 60_000,
+    );
+    this.evidencePollIntervalMs = Math.max(
+      0,
+      options.evidenceIntervalMs ?? 120_000,
+    );
     this.admittedPolicyIds = options.admittedPolicyIds
       ? new Set(options.admittedPolicyIds)
       : undefined;
@@ -432,12 +449,12 @@ export class ProviderIngestion {
     this.now = options.now ?? (() => new Date());
     this.idFactory = options.idFactory;
     this.metadataScheduler = new StewardScheduler({
-      intervalMs: options.metadataIntervalMs ?? 60_000,
+      intervalMs: this.metadataPollIntervalMs,
       evaluate: () => this.refreshMetadata(),
       onError: (error) => this.recordError("metadata", error),
     });
     this.evidenceScheduler = new StewardScheduler({
-      intervalMs: options.evidenceIntervalMs ?? 120_000,
+      intervalMs: this.evidencePollIntervalMs,
       evaluate: () => this.runEvidenceCycle(),
       onError: (error) => this.recordError("evidence", error),
     });
@@ -492,9 +509,20 @@ export class ProviderIngestion {
   }
 
   status(): ProviderStatus {
+    const running = Boolean(this.metadataRunning || this.evidenceRunning);
+    const scheduled =
+      this.metadataScheduler.isScheduled || this.evidenceScheduler.isScheduled;
     return {
       enabled: true,
-      running: Boolean(this.metadataRunning || this.evidenceRunning),
+      running,
+      mode: "scheduled",
+      status: running
+        ? "running-cycle"
+        : scheduled
+          ? "waiting-for-next-cycle"
+          : "stopped",
+      metadataPollIntervalMs: this.metadataPollIntervalMs,
+      evidencePollIntervalMs: this.evidencePollIntervalMs,
       lastMetadataAt: this.lastMetadataAt,
       lastEvidenceAt: this.lastEvidenceAt,
       lastError: this.lastError,

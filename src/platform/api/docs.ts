@@ -19,6 +19,17 @@ paths:
       responses:
         "200":
           description: Service health summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  status:
+                    type: string
+                  provider:
+                    $ref: "#/components/schemas/ProviderStatus"
   /policies:
     get:
       summary: List admitted feed governance policies
@@ -195,6 +206,66 @@ paths:
           description: Plain-text llms.txt reference
 components:
   schemas:
+    ProviderStatus:
+      type: object
+      required:
+        - enabled
+      properties:
+        enabled:
+          type: boolean
+          description: Whether provider ingestion is configured for this runtime
+        running:
+          type: boolean
+          description: True only while a metadata or evidence cycle is actively executing; false between scheduled cycles
+        mode:
+          type: string
+          enum:
+            - scheduled
+          description: Provider ingestion runs periodic cycles rather than a continuous stream
+        status:
+          type: string
+          enum:
+            - running-cycle
+            - waiting-for-next-cycle
+            - stopped
+          description: Current periodic execution state
+        metadataPollIntervalMs:
+          type: integer
+          minimum: 0
+          description: Interval between scheduled pool metadata refreshes
+        evidencePollIntervalMs:
+          type: integer
+          minimum: 0
+          description: Interval between scheduled evidence cycles
+        lastMetadataAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        lastEvidenceAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        lastError:
+          type:
+            - string
+            - "null"
+        lastDecisions:
+          type: integer
+        rateBudget:
+          type:
+            - object
+            - "null"
+          properties:
+            used:
+              type: integer
+            remaining:
+              type: integer
+            cap:
+              type: integer
+            windowMs:
+              type: integer
     SimulationObservation:
       type: object
       required:
@@ -276,7 +347,7 @@ Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onch
 - \`wsol-usdc\`: wSOL / USDC (Orca + Raydium CLMM, 2-pool corroboration failover benchmark)
 
 ## Primary Endpoints
-- \`GET /health\` — Runtime status, Ed25519 signer mode, policy/observation/decision counts.
+- \`GET /health\` — Runtime status, Ed25519 signer mode, scheduled provider ingestion mode/intervals, and policy/observation/decision counts.
 - \`GET /policies\` — List active Ed25519-signed governance policies.
 - \`POST /policies\` — Submit a newly versioned Ed25519-signed policy draft.
 - \`GET /feed/{id}\` — Latest feed revision (\`status\`, \`priceUsd\`, \`activePoolAddress\`, \`evidenceHash\`, \`signature\`).
