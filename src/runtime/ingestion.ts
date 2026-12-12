@@ -761,7 +761,10 @@ export class ProviderIngestion {
   }
 
   private metadataIsFresh(now: Date): boolean {
-    if (!this.lastMetadataAt) return false;
+    if (!this.lastMetadataAt || !this.metadata.size) return false;
+    for (const cached of this.metadata.values()) {
+      if (!this.metadataIsFreshAt(cached.capturedAt, now)) return false;
+    }
     return this.metadataIsFreshAt(this.lastMetadataAt, now);
   }
 

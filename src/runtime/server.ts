@@ -165,11 +165,9 @@ export async function startRuntime(
       "POOL_METADATA_INTERVAL_MS",
       60_000,
     );
-    const metadataMaxAgeMs = envInteger(
-      env,
-      "POOL_METADATA_MAX_AGE_MS",
-      Math.max(5 * 60_000, metadataIntervalMs + 120_000),
-    );
+    const metadataMaxAgeMs =
+      envInteger(env, "POOL_METADATA_MAX_AGE_MS", 0) ||
+      Math.max(5 * 60_000, metadataIntervalMs + 120_000);
     ingestion = new ProviderIngestion({
       store,
       outbox,
