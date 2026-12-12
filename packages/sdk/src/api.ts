@@ -69,14 +69,14 @@ export interface HealthResponse {
   ok: boolean;
   status: string;
   fixtureOnly: boolean;
-  frontend: boolean;
+  frontend: boolean | null;
   version: string;
   uptimeSeconds: number;
   database: {
     ok: boolean;
     engine: string;
   };
-  counts: {
+  counts?: {
     policies: number;
     observations: number;
     decisions: number;
@@ -86,10 +86,10 @@ export interface HealthResponse {
   };
   provider?: {
     enabled: boolean;
-    running: boolean;
-    lastMetadataAt: string | null;
-    lastEvidenceAt: string | null;
-    lastError: string | null;
+    running?: boolean;
+    lastMetadataAt?: string | null;
+    lastEvidenceAt?: string | null;
+    lastError?: string | null;
     lastDecisions?: number;
     rateBudget?: {
       used: number;
@@ -145,6 +145,10 @@ export class ReferenceStewardClient {
     this.apiKey = options.apiKey;
     this.fetchImpl = options.fetch ?? fetch;
     this.extraHeaders = { ...(options.headers ?? {}) };
+
+    if (this.apiKey && new URL(this.baseUrl).protocol !== "https:") {
+      throw new Error("Reference Steward API keys require an HTTPS baseUrl");
+    }
   }
 
   /** GET /health — runtime status, signer/provider state, and store counts. */
@@ -199,16 +203,30 @@ export class ReferenceStewardClient {
       accept: "application/json",
       ...this.extraHeaders,
     };
-    if (this.apiKey) headers["x-api-key"] = this.apiKey;
+    if (this.apiKey) {
+      for (const name of Object.keys(headers)) {
+        if (name.toLowerCase() === "x-api-key") delete headers[name];
+      }
+      headers["x-api-key"] = this.apiKey;
+    }
     if (body !== undefined) headers["content-type"] = "application/json";
 
-    const response = await this.fetchImpl(url, {
+    const fetchImpl = this.fetchImpl;
+    const response = await fetchImpl(url, {
       method,
       headers,
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
     const text = await response.text();
-    const data = text.length > 0 ? parseJson(text, url) : null;
+    let data: unknown = null;
+    if (text.length > 0) {
+      try {
+        data = JSON.parse(text);
+      } catch (error) {
+        if (response.ok) throw invalidJsonError(text, url, error);
+        data = text;
+      }
+    }
     if (!response.ok) {
       throw new ReferenceStewardApiError(
         response.status,
@@ -221,14 +239,10 @@ export class ReferenceStewardClient {
   }
 }
 
-function parseJson(text: string, url: string): unknown {
-  try {
-    return JSON.parse(text);
-  } catch (error) {
-    throw new Error(
-      `Reference Steward API returned invalid JSON from ${url}: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-  }
+function invalidJsonError(text: string, url: string, error: unknown): Error {
+  return new Error(
+    `Reference Steward API returned invalid JSON from ${url}: ${
+      error instanceof Error ? error.message : String(error)
+    }`,
+  );
 }

@@ -38,7 +38,9 @@ import { ReferenceStewardClient } from "@reference-steward/sdk";
 const client = new ReferenceStewardClient();
 
 const health = await client.health();
-console.log(`${health.status}: ${health.counts.policies} policies`);
+console.log(
+  `${health.status}: ${health.counts?.policies ?? "unknown"} policies`,
+);
 
 const feeds = await client.listFeeds();
 const policy = feeds.find((feed) => feed.id === "wsol-usdc") ?? feeds[0];

@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it, vi } from "vitest";
 import {
+  HealthResponse,
   ReferenceStewardApiError,
   ReferenceStewardClient,
 } from "../../packages/sdk/src";
@@ -130,5 +131,91 @@ describe("ReferenceStewardClient public API", () => {
         error.body !== null &&
         (error.body as { error?: string }).error === "feed unavailable",
     );
+  });
+
+  it("keeps the HTTP status for non-JSON error bodies", async () => {
+    const fetchMock = vi.fn(async () => {
+      return {
+        ok: false,
+        status: 502,
+        statusText: "Bad Gateway",
+        text: async () => "upstream unavailable",
+      } as Response;
+    }) as unknown as typeof fetch;
+    const client = new ReferenceStewardClient({
+      baseUrl: "https://example.test",
+      fetch: fetchMock,
+    });
+
+    await assert.rejects(
+      () => client.health(),
+      (error: unknown) =>
+        error instanceof ReferenceStewardApiError &&
+        error.status === 502 &&
+        error.body === "upstream unavailable",
+    );
+  });
+
+  it("sends only one API key header when custom casing is present", async () => {
+    const { calls, fetchMock } = mockFetch([]);
+    const client = new ReferenceStewardClient({
+      baseUrl: "https://example.test",
+      apiKey: "stwd_live_test",
+      headers: { "X-API-Key": "stwd_live_test" },
+      fetch: fetchMock,
+    });
+
+    await client.listFeeds();
+    assert.equal(calls[0]?.headers["x-api-key"], "stwd_live_test");
+    assert.equal(calls[0]?.headers["X-API-Key"], undefined);
+  });
+
+  it("refuses to send an API key over plain HTTP", () => {
+    assert.throws(
+      () =>
+        new ReferenceStewardClient({
+          baseUrl: "http://example.test",
+          apiKey: "stwd_live_test",
+        }),
+      /HTTPS baseUrl/,
+    );
+  });
+
+  it("invokes fetch without the client as receiver", async () => {
+    let receiver: unknown = "not-called";
+    const fetchMock = async function (this: unknown): Promise<Response> {
+      receiver = this;
+      return {
+        ok: true,
+        status: 200,
+        statusText: "OK",
+        text: async () => "{}",
+      } as Response;
+    } as unknown as typeof fetch;
+    const client = new ReferenceStewardClient({
+      baseUrl: "https://example.test",
+      fetch: fetchMock,
+    });
+
+    await client.health();
+    assert.equal(receiver, undefined);
+  });
+
+  it("accepts degraded health without counts or ingestion details", async () => {
+    const degraded: HealthResponse = {
+      ok: false,
+      status: "degraded",
+      fixtureOnly: false,
+      frontend: null,
+      version: "0.1.0",
+      uptimeSeconds: 1,
+      database: { ok: false, engine: "sqlite" },
+      provider: { enabled: false },
+      timestamp: "2026-01-01T00:00:00.000Z",
+    };
+    const { fetchMock } = mockFetch(degraded);
+    const client = new ReferenceStewardClient({ fetch: fetchMock });
+
+    assert.deepEqual(await client.health(), degraded);
   });
 });
