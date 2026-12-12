@@ -27,6 +27,10 @@ const configuredBase = (process.env.NEXT_PUBLIC_STEWARD_API_URL ?? "").replace(
 export const API_BASE_URL = configuredBase;
 export const API_BASE_DESCRIPTION = configuredBase || "this origin";
 
+export function apiHref(path: string): string {
+  return configuredBase ? `${configuredBase}${path}` : path;
+}
+
 export class ApiClientError extends Error {
   constructor(
     message: string,
@@ -130,8 +134,7 @@ export class RestSseFeedClient implements FeedClient {
     }
   }
 
-  async getPolicies(): Promise<Policy[]> {
-    const body = await this.request("/policies");
+  private parsePolicyList(body: unknown, label: string): Policy[] {
     const list = Array.isArray(body)
       ? body
       : body &&
@@ -141,11 +144,22 @@ export class RestSseFeedClient implements FeedClient {
         : null;
     if (!list)
       throw new ApiClientError(
-        "The policies response must be an array or an object with a policies array.",
+        `The ${label} response must be an array or an object with a policies array.`,
         undefined,
         "contract",
       );
     return list.map((item) => normalizePolicy(item));
+  }
+
+  async getPolicies(): Promise<Policy[]> {
+    return this.parsePolicyList(await this.request("/policies"), "policies");
+  }
+
+  async getPolicyVersions(policyId: string): Promise<Policy[]> {
+    return this.parsePolicyList(
+      await this.request(`/policies/${encodeURIComponent(policyId)}/versions`),
+      "policy versions",
+    );
   }
 
   async getFeed(policyId: string): Promise<FeedRevision> {

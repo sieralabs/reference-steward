@@ -736,9 +736,11 @@ export function DashboardClient() {
                 Interactive Metered API Playground
               </h2>
               <p className="text-xs text-[#979797]">
-                Inspect live feed/lineage JSON responses and rate-limit headers
-                with or without an{" "}
-                <code className="font-mono text-[#dcdcdc]">x-api-key</code>.
+                Inspect live feed, policy, and lineage JSON responses. Send an{" "}
+                <code className="font-mono text-[#dcdcdc]">x-api-key</code>{" "}
+                header to view metered{" "}
+                <code className="font-mono text-[#dcdcdc]">X-RateLimit-*</code>{" "}
+                response headers.
               </p>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -782,11 +784,17 @@ export function DashboardClient() {
                 <Badge variant={testOutput.status < 300 ? "live" : "error"}>
                   HTTP {testOutput.status}
                 </Badge>
-                {Object.entries(testOutput.headers).map(([k, v]) => (
-                  <Badge key={k} variant="default" className="font-mono">
-                    {k}: {v}
+                {Object.keys(testOutput.headers).length > 0 ? (
+                  Object.entries(testOutput.headers).map(([k, v]) => (
+                    <Badge key={k} variant="default" className="font-mono">
+                      {k}: {v}
+                    </Badge>
+                  ))
+                ) : (
+                  <Badge variant="default" className="font-mono text-[#979797]">
+                    Public read (supply x-api-key for X-RateLimit-* headers)
                   </Badge>
-                ))}
+                )}
               </div>
               <pre className="max-h-72 overflow-auto font-mono text-[11px] text-[#dcdcdc]">
                 {JSON.stringify(testOutput.body, null, 2)}
