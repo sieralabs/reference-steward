@@ -1,0 +1,234 @@
+export interface ReferenceStewardClientOptions {
+  baseUrl?: string;
+  apiKey?: string;
+  fetch?: typeof fetch;
+  headers?: Record<string, string>;
+}
+
+export class ReferenceStewardApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly statusText: string,
+    readonly url: string,
+    readonly body: unknown,
+  ) {
+    super(`Reference Steward API request failed: ${status} ${statusText}`);
+    this.name = "ReferenceStewardApiError";
+  }
+}
+
+export interface StewardPolicy {
+  id: string;
+  name?: string;
+  network: string;
+  baseMint: string;
+  quoteMint: string;
+  approvedPoolAddresses: string[];
+  corroborationThreshold: number;
+  hysteresisWindow: number;
+  signerPublicKey: string;
+  version: number;
+  signature?: string;
+  maxObservationAgeMs?: number;
+  holdAfterFailures?: number;
+  approvedPools?: string[];
+  signer?: string;
+}
+
+export interface FeedRevisionResponse {
+  policyId: string;
+  revision: number;
+  activePoolAddress: string | null;
+  status: "live" | "unavailable";
+  priceUsd: number | null;
+  evidenceHash: string;
+  signature: string | null;
+  timestamp: string;
+  observationId: string | null;
+  decisionId: string;
+  policyVersion?: number;
+}
+
+export interface EvidenceReceipt {
+  id: string;
+  policyId: string;
+  decisionId: string;
+  evidenceBundleId: string;
+  evidenceBundle: unknown;
+  evidenceHash: string;
+  memoSignature: string | null;
+  memoStatus: "pending" | "verified" | "not-verified";
+  explorerUrl: string | null;
+  createdAt: string;
+  bundleId?: string;
+  memoVerified?: boolean;
+  observationIds?: string[];
+}
+
+export interface HealthResponse {
+  ok: boolean;
+  status: string;
+  fixtureOnly: boolean;
+  frontend: boolean;
+  version: string;
+  uptimeSeconds: number;
+  database: {
+    ok: boolean;
+    engine: string;
+  };
+  counts: {
+    policies: number;
+    observations: number;
+    decisions: number;
+    revisions: number;
+    receipts: number;
+    pendingOutbox: number;
+  };
+  provider?: {
+    enabled: boolean;
+    running: boolean;
+    lastMetadataAt: string | null;
+    lastEvidenceAt: string | null;
+    lastError: string | null;
+    lastDecisions?: number;
+    rateBudget?: {
+      used: number;
+      remaining: number;
+      cap: number;
+      windowMs: number;
+    };
+  };
+  timestamp: string;
+  [key: string]: unknown;
+}
+
+export interface SimulationObservationInput {
+  id: string;
+  network?: string;
+  baseMint: string;
+  quoteMint: string;
+  poolAddress: string;
+  dex?: string;
+  fetchedAt?: string;
+  source?: string;
+  priceUsd?: number;
+  completeCandles?: number;
+  trades?: unknown[];
+  candles?: unknown[];
+}
+
+export interface SimulationDecision {
+  id: string;
+  policyId: string;
+  action: "publish" | "switch" | "hold" | "restore" | "rollback";
+  kind?: string;
+  reason: string;
+  evidencePointers: string[];
+  timestamp: string;
+  observationIds: string[];
+  activePoolAddress?: string;
+  priceUsd?: number | null;
+  policyVersion?: number;
+  signature?: string;
+}
+
+const DEFAULT_BASE_URL = "https://steward.sieralabs.com";
+
+export class ReferenceStewardClient {
+  private readonly baseUrl: string;
+  private readonly apiKey?: string;
+  private readonly fetchImpl: typeof fetch;
+  private readonly extraHeaders: Record<string, string>;
+
+  constructor(options: ReferenceStewardClientOptions = {}) {
+    this.baseUrl = (options.baseUrl ?? DEFAULT_BASE_URL).replace(/\/+$/, "");
+    this.apiKey = options.apiKey;
+    this.fetchImpl = options.fetch ?? fetch;
+    this.extraHeaders = { ...(options.headers ?? {}) };
+  }
+
+  /** GET /health — runtime status, signer/provider state, and store counts. */
+  health(): Promise<HealthResponse> {
+    return this.request("GET", "/health");
+  }
+
+  /** GET /policies — list the signed feed governance policies. */
+  listFeeds(): Promise<StewardPolicy[]> {
+    return this.request("GET", "/policies");
+  }
+
+  /** GET /feed/{id} — latest verified or held feed revision for a policy. */
+  getFeed(policyId: string): Promise<FeedRevisionResponse> {
+    return this.request("GET", `/feed/${encodeURIComponent(policyId)}`);
+  }
+
+  /** GET /receipt/latest — latest evidence receipt, optionally filtered by policy. */
+  latestReceipt(policyId?: string): Promise<EvidenceReceipt> {
+    const query = policyId ? `?policyId=${encodeURIComponent(policyId)}` : "";
+    return this.request("GET", `/receipt/latest${query}`);
+  }
+
+  /**
+   * POST /policies/{id}/simulate — non-mutating guardrail dry-run.
+   *
+   * The repository OpenAPI document currently labels this operation
+   * /feed/{id}/simulate, but the live implemented endpoint that responds is
+   * /policies/{id}/simulate; this client intentionally calls the real route.
+   */
+  simulate(
+    policyId: string,
+    observation: SimulationObservationInput | SimulationObservationInput[],
+  ): Promise<SimulationDecision> {
+    const observations = Array.isArray(observation)
+      ? observation
+      : [observation];
+    return this.request(
+      "POST",
+      `/policies/${encodeURIComponent(policyId)}/simulate`,
+      { observations },
+    );
+  }
+
+  private async request<T>(
+    method: "GET" | "POST",
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
+    const url = `${this.baseUrl}${path}`;
+    const headers: Record<string, string> = {
+      accept: "application/json",
+      ...this.extraHeaders,
+    };
+    if (this.apiKey) headers["x-api-key"] = this.apiKey;
+    if (body !== undefined) headers["content-type"] = "application/json";
+
+    const response = await this.fetchImpl(url, {
+      method,
+      headers,
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    const text = await response.text();
+    const data = text.length > 0 ? parseJson(text, url) : null;
+    if (!response.ok) {
+      throw new ReferenceStewardApiError(
+        response.status,
+        response.statusText,
+        url,
+        data,
+      );
+    }
+    return data as T;
+  }
+}
+
+function parseJson(text: string, url: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch (error) {
+    throw new Error(
+      `Reference Steward API returned invalid JSON from ${url}: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+  }
+}
