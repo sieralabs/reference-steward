@@ -786,7 +786,8 @@ export function FaqAndFooter({
                   liveCount > 0 ? "bg-[#31cf76]" : "bg-[#ff9412]",
                 )}
               />
-              Solana Mainnet + CoinGecko API · {liveCount}/{totalCount} live
+              Solana Mainnet USDC Billing · Devnet Memo Proofs · CoinGecko API ·{" "}
+              {liveCount}/{totalCount} live
             </span>
           </div>
         </div>

@@ -242,7 +242,7 @@ export async function startRuntime(
       metadataIntervalMs,
       metadataMaxAgeMs,
       evidenceIntervalMs: envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000),
-      policiesPerCycle: envInteger(env, "EVIDENCE_POLICY_LIMIT", 3),
+      policiesPerCycle: envInteger(env, "EVIDENCE_POLICY_LIMIT", 4),
       admittedPolicyIds: ingestionPolicyIds,
       ...(ingestionPolicySigners.size > 0
         ? { admittedPolicySigners: ingestionPolicySigners }

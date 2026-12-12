@@ -38,7 +38,7 @@ describe("runtime server", () => {
 
       const policies = await fetch(`${baseUrl}/policies`);
       const policyBody = await policies.json();
-      assert.equal(policyBody.length, 3);
+      assert.equal(policyBody.length, 4);
       const demoPolicy = policyBody.find(
         (policy: { id: string }) => policy.id === "wsol-usdc",
       );

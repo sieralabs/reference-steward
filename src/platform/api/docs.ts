@@ -92,6 +92,18 @@ paths:
       responses:
         "200":
           description: Resulting decision action without mutating durable state
+  /receipt/latest:
+    get:
+      summary: Retrieve the most recent evidence receipt (filterable by ?policyId)
+      parameters:
+        - name: policyId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Latest evidence receipt with memoStatus, memoSignature, and explorerUrl
   /receipt/{id}:
     get:
       summary: Retrieve evidence bundle hash and Solana Devnet Memo anchor proof
@@ -153,9 +165,10 @@ OpenAPI: https://steward.sieralabs.com/openapi.yaml
 Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onchain API, enforces strict exact-mint identity checks, N-pool corroboration, and hysteresis before publishing or switching a feed revision, and signs both policies and revisions with Ed25519. Each published or held decision's deterministic evidence hash is anchored on Solana Devnet via SPL Memo.
 
 ## Live Policies
-- \`punch-sol\`: PUNCH/SOL (PumpSwap + Raydium CLMM, 2-pool corroboration)
-- \`fartcoin-sol\`: FARTCOIN/SOL (PumpSwap + Raydium, 2-pool corroboration)
-- \`wsol-usdc\`: wSOL/USDC (Orca + Raydium CLMM + Raydium, 2-pool corroboration)
+- \`punch-sol\`: PUNCH / SOL (PumpSwap + Meteora, 2-pool corroboration)
+- \`fartcoin-sol\`: FARTCOIN / SOL (Raydium + Orca, 2-pool corroboration)
+- \`wif-sol\`: WIF / SOL (Raydium + Orca, 2-pool corroboration)
+- \`wsol-usdc\`: wSOL / USDC (Orca + Raydium CLMM, 2-pool corroboration failover benchmark)
 
 ## Primary Endpoints
 - \`GET /health\` — Runtime status, Ed25519 signer mode, policy/observation/decision counts.
@@ -164,6 +177,7 @@ Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onch
 - \`GET /feed/{id}\` — Latest feed revision (\`status\`, \`priceUsd\`, \`activePoolAddress\`, \`evidenceHash\`, \`signature\`).
 - \`GET /feed/{id}/history\` — Revision & decision history.
 - \`POST /feed/{id}/simulate\` — Non-mutating guardrail dry-run simulator.
+- \`GET /receipt/latest\` — Latest evidence receipt (supports optional \`?policyId=\`) + Solana Devnet Memo proof.
 - \`GET /receipt/{id}\` — Cryptographic evidence bundle + Solana Devnet Memo transaction signature & explorer URL.
 - \`GET /lineage/{id}\` — Full lineage from CoinGecko pool observations -> decision -> signed revision -> Devnet Memo receipt.
 - \`GET /stream\` — SSE real-time revision stream.

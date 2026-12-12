@@ -40,7 +40,7 @@ describe("operator Ed25519 signer runtime", () => {
       assert.equal(health.fixtureOnly, false);
 
       const policies = runtime.store.listPolicies();
-      assert.equal(policies.length, 3);
+      assert.equal(policies.length, 4);
       for (const policy of policies) {
         assert.match(policy.signerPublicKey, /^ed25519:[0-9a-f]{64}$/);
         assert.equal(

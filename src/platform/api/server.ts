@@ -218,10 +218,29 @@ export function createApiServer(
       requireMethod(request, response, method, ["GET", "HEAD"]);
       if (!applyOptionalApiKeyMetering(request, response, pathname)) return;
       const id = parts[1];
-      const receipt =
-        store.getReceipt(id) ??
-        store.getReceipt(`receipt:${id}`) ??
-        store.getReceiptByDecision(id);
+      let receipt: Receipt | undefined;
+      if (id === "latest") {
+        const policyId = url.searchParams.get("policyId")?.trim();
+        if (policyId) {
+          const rev = store.currentRevision(policyId);
+          receipt =
+            (rev
+              ? (store.getReceiptByDecision(rev.decisionId) ??
+                store.getReceipt(`receipt:${rev.decisionId}`))
+              : undefined) ??
+            store
+              .listReceipts()
+              .filter((item) => item.policyId === policyId)
+              .at(-1);
+        } else {
+          receipt = store.listReceipts().at(-1);
+        }
+      } else {
+        receipt =
+          store.getReceipt(id) ??
+          store.getReceipt(`receipt:${id}`) ??
+          store.getReceiptByDecision(id);
+      }
       if (!receipt) {
         sendError(request, response, 404, "receipt not found");
         return;
