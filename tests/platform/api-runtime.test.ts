@@ -34,6 +34,43 @@ describe("runtime server", () => {
     }
   });
 
+  it("does not validate unused provider intervals without ingestion admission", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "steward-runtime-unadmitted-"));
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      NODE_ENV: "test",
+      NEXT_DISABLED: "1",
+      STEWARD_DB_PATH: join(dir, "unadmitted.sqlite"),
+      COINGECKO_API_KEY: "runtime-test-key",
+      POOL_METADATA_INTERVAL_MS: "2147483648",
+      EVIDENCE_INTERVAL_MS: "2147483648",
+      OUTBOX_DRAIN_INTERVAL_MS: "0",
+    };
+    delete env.SEED_DEMO;
+    delete env.STEWARD_INGESTION_POLICY_IDS;
+    delete env.STEWARD_INGESTION_POLICY_SIGNERS;
+    let runtime: RuntimeHandle | undefined;
+    try {
+      runtime = await startRuntime({
+        cwd: dir,
+        env,
+        port: 0,
+        host: "127.0.0.1",
+        frontend: false,
+        loadEnv: false,
+        logger: { info: () => undefined, error: () => undefined },
+      });
+      const health = await fetch(`http://127.0.0.1:${runtime.port}/health`);
+      assert.equal(health.status, 200);
+      assert.equal((await health.json()).provider.enabled, false);
+      await runtime.shutdown();
+      runtime = undefined;
+    } finally {
+      if (runtime) await runtime.shutdown();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("opens SQLite, seeds only with SEED_DEMO, and shuts down cleanly", async () => {
     const dir = mkdtempSync(join(tmpdir(), "steward-runtime-"));
     const env: NodeJS.ProcessEnv = {

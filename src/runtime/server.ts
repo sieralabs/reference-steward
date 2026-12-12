@@ -89,20 +89,49 @@ export async function startRuntime(
   const providerKey = env.COINGECKO_API_KEY?.trim();
   const providerEnabled =
     Boolean(providerKey) && !envFlag(env, "PROVIDER_NETWORK_DISABLED");
+  const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
+  const configuredIngestionPolicyIds = env.STEWARD_INGESTION_POLICY_IDS?.split(
+    ",",
+  )
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const ingestionPolicySigners = new Map(
+    (env.STEWARD_INGESTION_POLICY_SIGNERS ?? "")
+      .split(",")
+      .map((entry) => {
+        const separator = entry.indexOf("=");
+        return separator > 0
+          ? [
+              entry.slice(0, separator).trim(),
+              entry.slice(separator + 1).trim(),
+            ]
+          : undefined;
+      })
+      .filter(
+        (parts): parts is [string, string] =>
+          Boolean(parts?.[0]) && Boolean(parts?.[1]),
+      ),
+  );
+  const admissionConfigured =
+    (seedDemo && configuredIngestionPolicyIds === undefined) ||
+    (configuredIngestionPolicyIds !== undefined &&
+      configuredIngestionPolicyIds.length > 0 &&
+      configuredIngestionPolicyIds.every((id) =>
+        ingestionPolicySigners.has(id),
+      ));
   const metadataIntervalMs = envInteger(
     env,
     "POOL_METADATA_INTERVAL_MS",
     60_000,
   );
   const evidenceIntervalMs = envInteger(env, "EVIDENCE_INTERVAL_MS", 120_000);
-  if (providerEnabled) {
+  if (providerEnabled && admissionConfigured) {
     assertSupportedSchedulerInterval(metadataIntervalMs);
     assertSupportedSchedulerInterval(evidenceIntervalMs);
   }
 
   const store = new PlatformStore({ path: resolveDatabasePath(env) });
   const engine = createBackendPolicyEngine();
-  const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
   const fixtureSignerSecret = env.STEWARD_FIXTURE_SIGNER_SECRET;
   const operatorPrivateKeyPem =
     env.STEWARD_OPERATOR_PRIVATE_KEY?.replace(/\\n/g, "\n").trim() || undefined;
@@ -136,35 +165,9 @@ export async function startRuntime(
     options.frontend ??
     (!envFlag(env, "NEXT_DISABLED") && existsSync(frontendDir));
 
-  const configuredIngestionPolicyIds = env.STEWARD_INGESTION_POLICY_IDS?.split(
-    ",",
-  )
-    .map((value) => value.trim())
-    .filter(Boolean);
   const ingestionPolicyIds =
     configuredIngestionPolicyIds ??
     (seedDemo ? store.listPolicies().map((policy) => policy.id) : []);
-  const ingestionPolicySigners = new Map(
-    (env.STEWARD_INGESTION_POLICY_SIGNERS ?? "")
-      .split(",")
-      .map((entry) => {
-        const separator = entry.indexOf("=");
-        return separator > 0
-          ? [
-              entry.slice(0, separator).trim(),
-              entry.slice(separator + 1).trim(),
-            ]
-          : undefined;
-      })
-      .filter(
-        (parts): parts is [string, string] =>
-          Boolean(parts?.[0]) && Boolean(parts?.[1]),
-      ),
-  );
-  const admissionConfigured =
-    (seedDemo && configuredIngestionPolicyIds === undefined) ||
-    (ingestionPolicyIds.length > 0 &&
-      ingestionPolicyIds.every((id) => ingestionPolicySigners.has(id)));
   const liveAdmissionIds =
     configuredIngestionPolicyIds === undefined
       ? providerEnabled && !seedDemo
