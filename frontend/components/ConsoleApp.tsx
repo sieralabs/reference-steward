@@ -197,7 +197,7 @@ function compactHoldStreaks(decisions: Decision[]): HistoryEntry[] {
   return result;
 }
 
-const INITIAL_HISTORY_WINDOW = 20;
+const HISTORY_PAGE_SIZE = 5;
 
 function DecisionHistory({
   entry,
@@ -207,10 +207,10 @@ function DecisionHistory({
   onRetry: () => void;
 }) {
   const [compact, setCompact] = useState(true);
-  const [limit, setLimit] = useState(INITIAL_HISTORY_WINDOW);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
-    setLimit(INITIAL_HISTORY_WINDOW);
+    setPage(1);
   }, [entry.policy.id, compact]);
 
   const items = useMemo<HistoryEntry[]>(() => {
@@ -218,8 +218,10 @@ function DecisionHistory({
     return entry.decisions.map((decision) => ({ kind: "event", decision }));
   }, [compact, entry.decisions]);
 
-  const visibleItems = items.slice(0, limit);
-  const hiddenCount = Math.max(0, items.length - visibleItems.length);
+  const totalPages = Math.max(1, Math.ceil(items.length / HISTORY_PAGE_SIZE));
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * HISTORY_PAGE_SIZE;
+  const visibleItems = items.slice(startIndex, startIndex + HISTORY_PAGE_SIZE);
   const hasCollapsedHolds = compact && items.length < entry.decisions.length;
 
   return (
@@ -254,7 +256,7 @@ function DecisionHistory({
           </div>
         ) : null}
       </div>
-      <div className="mt-3 max-h-[420px] divide-y divide-white/[0.06] overflow-y-auto pr-1">
+      <div className="mt-3 divide-y divide-white/[0.06]">
         {entry.historyLoading ? (
           <div className="py-2">
             <State kind="loading">Loading decision history…</State>
@@ -318,20 +320,55 @@ function DecisionHistory({
                 </div>
               ),
             )}
-            {hiddenCount > 0 ? (
-              <div className="pt-2 text-center">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setLimit((value) => value + 30)}
-                >
-                  Load {Math.min(30, hiddenCount)} older entries ({hiddenCount}{" "}
-                  remaining)
-                </Button>
+            {totalPages > 1 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                <span className="text-[11px] text-[#979797] tabular-nums">
+                  Showing {startIndex + 1}–
+                  {Math.min(startIndex + HISTORY_PAGE_SIZE, items.length)} of{" "}
+                  {items.length}
+                </span>
+                <div className="flex flex-wrap items-center gap-1">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((value) => Math.max(1, value - 1))}
+                  >
+                    Prev
+                  </Button>
+                  {Array.from({ length: totalPages }, (_, index) => {
+                    const pageNumber = index + 1;
+                    return (
+                      <Button
+                        key={pageNumber}
+                        type="button"
+                        size="sm"
+                        variant={
+                          pageNumber === currentPage ? "lavender" : "outline"
+                        }
+                        onClick={() => setPage(pageNumber)}
+                        className="min-w-[32px] px-2 tabular-nums"
+                      >
+                        {pageNumber}
+                      </Button>
+                    );
+                  })}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={currentPage >= totalPages}
+                    onClick={() =>
+                      setPage((value) => Math.min(totalPages, value + 1))
+                    }
+                  >
+                    Next
+                  </Button>
+                </div>
               </div>
             ) : hasCollapsedHolds ? (
-              <div className="pt-1 text-center text-[11px] text-[#6a6a6a]">
+              <div className="pt-2 text-center text-[11px] text-[#6a6a6a]">
                 Showing state transitions and summarized hold streaks. Click All
                 for every raw event.
               </div>
@@ -819,12 +856,12 @@ export function ConsoleApp() {
 
   const connectionLabel =
     sse.state === "open"
-      ? "Live updates connected"
+      ? "SSE connected · ~4m poll"
       : sse.state === "error"
-        ? "Live updates interrupted"
+        ? "SSE interrupted · ~4m poll"
         : sse.state === "connecting"
-          ? "Connecting live updates"
-          : "Live updates idle";
+          ? "Connecting SSE…"
+          : "SSE idle · ~4m poll";
 
   return (
     <div className="min-h-screen bg-[#1a1a1a] text-white">

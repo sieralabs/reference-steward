@@ -124,7 +124,7 @@ export function EmbedCard({
 
         <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
           <iframe
-            className="block h-[250px] w-full border-0"
+            className="block h-[420px] w-full border-0"
             data-testid="embed-iframe"
             src={embedPath}
             title={`Publisher embed for ${policy.name}`}
