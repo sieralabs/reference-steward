@@ -686,6 +686,11 @@ export function FaqAndFooter({
                     </a>
                   </li>
                   <li>
+                    <a href="/sdk-mcp" className="hover:text-white">
+                      SDK + MCP Tutorial
+                    </a>
+                  </li>
+                  <li>
                     <a href={HEALTH_HREF} className="hover:text-white">
                       Health Telemetry
                     </a>
