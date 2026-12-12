@@ -609,6 +609,95 @@ describe("CoinGecko ingestion", () => {
     assert.equal(revision?.status, "unavailable");
     assert.equal(store.counts().observations, 1);
   });
+
+  it("proactively refreshes near-expiring metadata before slow provider fetches expire it", async () => {
+    let current = Date.parse(NOW);
+    const { store, provider, ingestion } = setup({
+      metadataMaxAgeMs: 5 * 60_000,
+      now: () => new Date(current),
+    });
+    const originalGetOhlcv = provider.getOhlcv.bind(provider);
+    provider.getOhlcv = async (...args) => {
+      current += 2_000;
+      return originalGetOhlcv(...args);
+    };
+
+    await ingestion.refreshMetadata();
+    current += 5 * 60_000 - 1_000;
+    await ingestion.runEvidenceCycle();
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "live");
+    assert.equal(provider.poolsCalls, 2);
+  });
+
+  it("awaits an in-flight metadata refresh before snapshotting cycle metadata", async () => {
+    let current = Date.parse(NOW);
+    const { store, provider, ingestion } = setup({
+      metadataMaxAgeMs: 5 * 60_000,
+      now: () => new Date(current),
+    });
+    await ingestion.refreshMetadata();
+
+    current += 5 * 60_000 - 1_000;
+    const originalGetPools = provider.getPools.bind(provider);
+    let releasePools!: () => void;
+    const delayedPools = new Promise<void>((resolve) => {
+      releasePools = resolve;
+    });
+    provider.getPools = async (...args) => {
+      await delayedPools;
+      return originalGetPools(...args);
+    };
+
+    const refreshing = ingestion.refreshMetadata();
+    const cycle = ingestion.runEvidenceCycle();
+    await new Promise((resolve) => setImmediate(resolve));
+    current += 2_000;
+    releasePools();
+    await Promise.all([refreshing, cycle]);
+
+    const revision = store.currentRevision("wsol-usdc");
+    assert.equal(revision?.status, "live");
+    assert.equal(provider.poolsCalls, 2);
+  });
+
+  it("checks the oldest metadata batch when proactively refreshing multi-batch pools", async () => {
+    let current = Date.parse(NOW);
+    const addresses = Array.from(
+      { length: 51 },
+      (_, index) => `pool-${String(index).padStart(3, "0")}`,
+    );
+    const store = new PlatformStore({ path: ":memory:" });
+    store.putPolicy(policy({ approvedPoolAddresses: addresses }));
+    const outbox = new OutboxService(store);
+    const provider = new FakeProvider();
+    let batchCount = 0;
+    provider.getPools = async (batch?: readonly string[]) => {
+      batchCount += 1;
+      current += 2_000;
+      return metadataPayload(WSOL, USDC, batch?.[0] ?? "pool-000");
+    };
+    const ingestion = new ProviderIngestion({
+      store,
+      outbox,
+      engine: createBackendPolicyEngine(),
+      client: provider,
+      metadataIntervalMs: 0,
+      evidenceIntervalMs: 0,
+      metadataMaxAgeMs: 30_000,
+      now: () => new Date(current),
+      logger: { info: () => undefined, error: () => undefined },
+    });
+
+    await ingestion.refreshMetadata();
+    // Advance until first batch has 6s remaining (< 7.5s headroom) while newest has 8s remaining
+    current += 22_000;
+    await ingestion.runEvidenceCycle();
+
+    assert.equal(batchCount, 4);
+    assert.equal(store.currentRevision("wsol-usdc")?.status, "live");
+  });
 });
 
 describe("durable provider rate ledger", () => {

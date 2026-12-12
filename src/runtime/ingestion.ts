@@ -533,7 +533,19 @@ export class ProviderIngestion {
   }
 
   private async doRunEvidenceCycle(): Promise<void> {
-    if (!this.metadata.size || !this.metadataIsFresh(this.now())) {
+    if (this.metadataRunning) {
+      try {
+        await this.metadataRunning;
+      } catch (error) {
+        this.recordError("metadata", error);
+      }
+    }
+    const refreshLeadMs = Math.min(
+      30_000,
+      Math.floor(this.metadataMaxAgeMs / 4),
+    );
+    const candidateEvalTime = new Date(this.now().getTime() + refreshLeadMs);
+    if (!this.metadata.size || !this.metadataIsFresh(candidateEvalTime)) {
       try {
         await this.refreshMetadata();
       } catch (error) {
@@ -749,7 +761,10 @@ export class ProviderIngestion {
   }
 
   private metadataIsFresh(now: Date): boolean {
-    if (!this.lastMetadataAt) return false;
+    if (!this.lastMetadataAt || !this.metadata.size) return false;
+    for (const cached of this.metadata.values()) {
+      if (!this.metadataIsFreshAt(cached.capturedAt, now)) return false;
+    }
     return this.metadataIsFreshAt(this.lastMetadataAt, now);
   }
 
