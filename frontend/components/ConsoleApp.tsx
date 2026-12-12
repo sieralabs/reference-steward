@@ -199,6 +199,67 @@ function compactHoldStreaks(decisions: Decision[]): HistoryEntry[] {
 
 const HISTORY_PAGE_SIZE = 5;
 
+function PaginationBar({
+  totalItems,
+  pageSize,
+  page,
+  onPageChange,
+}: {
+  totalItems: number;
+  pageSize: number;
+  page: number;
+  onPageChange: (nextPage: number) => void;
+}) {
+  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
+  if (totalPages <= 1) return null;
+  const currentPage = Math.min(page, totalPages);
+  const startIndex = (currentPage - 1) * pageSize;
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+      <span className="text-[11px] text-[#979797] tabular-nums">
+        Showing {startIndex + 1}–{Math.min(startIndex + pageSize, totalItems)}{" "}
+        of {totalItems}
+      </span>
+      <div className="flex flex-wrap items-center gap-1">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={currentPage <= 1}
+          onClick={() => onPageChange(Math.max(1, currentPage - 1))}
+        >
+          Prev
+        </Button>
+        {Array.from({ length: totalPages }, (_, index) => {
+          const pageNumber = index + 1;
+          return (
+            <Button
+              key={pageNumber}
+              type="button"
+              size="sm"
+              variant={pageNumber === currentPage ? "lavender" : "outline"}
+              onClick={() => onPageChange(pageNumber)}
+              className="min-w-[32px] px-2 tabular-nums"
+            >
+              {pageNumber}
+            </Button>
+          );
+        })}
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={currentPage >= totalPages}
+          onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
+        >
+          Next
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 function DecisionHistory({
   entry,
   onRetry,
@@ -321,52 +382,12 @@ function DecisionHistory({
               ),
             )}
             {totalPages > 1 ? (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
-                <span className="text-[11px] text-[#979797] tabular-nums">
-                  Showing {startIndex + 1}–
-                  {Math.min(startIndex + HISTORY_PAGE_SIZE, items.length)} of{" "}
-                  {items.length}
-                </span>
-                <div className="flex flex-wrap items-center gap-1">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={currentPage <= 1}
-                    onClick={() => setPage((value) => Math.max(1, value - 1))}
-                  >
-                    Prev
-                  </Button>
-                  {Array.from({ length: totalPages }, (_, index) => {
-                    const pageNumber = index + 1;
-                    return (
-                      <Button
-                        key={pageNumber}
-                        type="button"
-                        size="sm"
-                        variant={
-                          pageNumber === currentPage ? "lavender" : "outline"
-                        }
-                        onClick={() => setPage(pageNumber)}
-                        className="min-w-[32px] px-2 tabular-nums"
-                      >
-                        {pageNumber}
-                      </Button>
-                    );
-                  })}
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    disabled={currentPage >= totalPages}
-                    onClick={() =>
-                      setPage((value) => Math.min(totalPages, value + 1))
-                    }
-                  >
-                    Next
-                  </Button>
-                </div>
-              </div>
+              <PaginationBar
+                totalItems={items.length}
+                pageSize={HISTORY_PAGE_SIZE}
+                page={currentPage}
+                onPageChange={setPage}
+              />
             ) : hasCollapsedHolds ? (
               <div className="pt-2 text-center text-[11px] text-[#6a6a6a]">
                 Showing state transitions and summarized hold streaks. Click All
@@ -600,11 +621,13 @@ function PolicyControls({
   const [versions, setVersions] = useState<Policy[] | null>(null);
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const [versionsLoading, setVersionsLoading] = useState(false);
+  const [versionsPage, setVersionsPage] = useState(1);
 
   useEffect(() => {
     setVersionsOpen(false);
     setVersions(null);
     setVersionsError(null);
+    setVersionsPage(1);
   }, [policy.id, policy.version]);
 
   const toggleVersions = async () => {
@@ -731,25 +754,44 @@ function PolicyControls({
           ) : !versions || versions.length === 0 ? (
             <State kind="empty">No retained policy versions returned.</State>
           ) : (
-            <div className="max-h-44 divide-y divide-white/[0.06] overflow-y-auto pr-1 text-xs">
-              {versions.map((ver) => (
-                <div
-                  key={`${ver.id}:v${ver.version ?? "0"}`}
-                  className="flex flex-wrap items-center justify-between gap-2 py-2"
-                >
-                  <span className="font-mono font-semibold text-white">
-                    v{ver.version ?? "?"}
-                  </span>
-                  <span className="text-[#979797]">
-                    {ver.approvedPools.length} pools · quorum{" "}
-                    {ver.corroborationThreshold ?? "—"} · hysteresis{" "}
-                    {ver.hysteresisWindow ?? "—"}
-                  </span>
-                  <code className="truncate font-mono text-[11px] text-[#6a6a6a]">
-                    {short(ver.signature, 10)}
-                  </code>
-                </div>
-              ))}
+            <div className="divide-y divide-white/[0.06] text-xs">
+              {versions
+                .slice(
+                  (Math.min(
+                    versionsPage,
+                    Math.max(1, Math.ceil(versions.length / HISTORY_PAGE_SIZE)),
+                  ) -
+                    1) *
+                    HISTORY_PAGE_SIZE,
+                  Math.min(
+                    versionsPage,
+                    Math.max(1, Math.ceil(versions.length / HISTORY_PAGE_SIZE)),
+                  ) * HISTORY_PAGE_SIZE,
+                )
+                .map((ver) => (
+                  <div
+                    key={`${ver.id}:v${ver.version ?? "0"}`}
+                    className="flex flex-wrap items-center justify-between gap-2 py-2"
+                  >
+                    <span className="font-mono font-semibold text-white">
+                      v{ver.version ?? "?"}
+                    </span>
+                    <span className="text-[#979797]">
+                      {ver.approvedPools.length} pools · quorum{" "}
+                      {ver.corroborationThreshold ?? "—"} · hysteresis{" "}
+                      {ver.hysteresisWindow ?? "—"}
+                    </span>
+                    <code className="truncate font-mono text-[11px] text-[#6a6a6a]">
+                      {short(ver.signature, 10)}
+                    </code>
+                  </div>
+                ))}
+              <PaginationBar
+                totalItems={versions.length}
+                pageSize={HISTORY_PAGE_SIZE}
+                page={versionsPage}
+                onPageChange={setVersionsPage}
+              />
             </div>
           )}
         </div>
