@@ -5,14 +5,16 @@ import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
 
-const INSTALL_COMMANDS = [
+const REPOSITORY_BUILD_COMMANDS = [
   "git clone https://github.com/sieralabs/reference-steward.git",
   "cd reference-steward",
   "pnpm install --frozen-lockfile",
   "pnpm --filter @reference-steward/sdk build",
   "pnpm --filter @reference-steward/mcp build",
-  "",
-  "# from your application",
+].join("\n");
+
+const APPLICATION_INSTALL_COMMANDS = [
+  "cd /path/to/your-application",
   "npm install /path/to/reference-steward/packages/sdk",
 ].join("\n");
 
@@ -291,8 +293,12 @@ export function SdkMcpTutorial() {
               The SDK has no runtime dependencies; Node.js 22+ is recommended.
             </p>
             <CodeBlock
-              title="terminal · install and build"
-              code={INSTALL_COMMANDS}
+              title="terminal · clone and build packages"
+              code={REPOSITORY_BUILD_COMMANDS}
+            />
+            <CodeBlock
+              title="terminal · install sdk in your application"
+              code={APPLICATION_INSTALL_COMMANDS}
             />
           </StepCard>
 
