@@ -106,6 +106,9 @@ paths:
                 - type: object
                   required:
                     - observation
+                  not:
+                    required:
+                      - observations
                   properties:
                     observation:
                       $ref: "#/components/schemas/SimulationObservation"
@@ -204,6 +207,7 @@ components:
           type: string
           minLength: 1
           maxLength: 256
+          pattern: \\S
         network:
           type: string
           enum:
@@ -213,21 +217,28 @@ components:
           type: string
           minLength: 1
           maxLength: 256
+          pattern: \\S
+          description: Base token mint; must differ from quoteMint after trimming
         quoteMint:
           type: string
           minLength: 1
           maxLength: 256
+          pattern: \\S
+          description: Quote token mint; must differ from baseMint after trimming
         poolAddress:
           type: string
           minLength: 1
           maxLength: 256
+          pattern: \\S
         dex:
           type: string
           maxLength: 64
+          pattern: \\S
           default: unknown
         source:
           type: string
           maxLength: 64
+          pattern: \\S
           default: captured
         fetchedAt:
           type: string

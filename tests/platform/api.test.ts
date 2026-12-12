@@ -414,6 +414,9 @@ describe("platform API", () => {
       openapiText,
       /"400":\n\s+description: Missing or invalid observation input/,
     );
+    assert.match(openapiText, /not:\n\s+required:\n\s+- observations/);
+    assert.match(openapiText, /must differ from quoteMint after trimming/);
+    assert.equal((openapiText.match(/pattern: \\S/g) ?? []).length, 6);
     assert.doesNotMatch(openapiText, /\/feed\/\{id\}\/simulate:/);
     assert.doesNotMatch(openapiText, /\/v1\//);
 
