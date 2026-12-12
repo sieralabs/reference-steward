@@ -4,6 +4,7 @@ import type { Candle } from "../../backend/domain";
 import { PlatformStore } from "../../src/platform/db/store";
 import { OutboxService } from "../../src/platform/outbox/service";
 import { DurableRateLedger } from "../../src/platform/provider/rate-ledger";
+import { StewardScheduler } from "../../src/platform/scheduler/service";
 import { Policy } from "../../src/platform/types";
 import { createBackendPolicyEngine } from "../../src/runtime/policy-engine";
 import {
@@ -185,6 +186,16 @@ describe("CoinGecko ingestion", () => {
 
     await ingestion.stopAndDrain();
     assert.equal(ingestion.status().status, "stopped");
+  });
+
+  it("rejects scheduler intervals outside the supported timer range", () => {
+    for (const intervalMs of [2_147_483_648, Number.POSITIVE_INFINITY, NaN]) {
+      const scheduler = new StewardScheduler({
+        intervalMs,
+        evaluate: () => undefined,
+      });
+      assert.throws(() => scheduler.start(), /Scheduler interval/);
+    }
   });
 
   it("parses exact pool relationships and filters by approved mints and pool", () => {

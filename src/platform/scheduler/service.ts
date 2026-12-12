@@ -20,6 +20,11 @@ export class StewardScheduler {
     if (this.timer) return;
     const intervalMs = this.options.intervalMs ?? 60_000;
     if (intervalMs <= 0) return;
+    if (!Number.isFinite(intervalMs) || intervalMs > 2_147_483_647) {
+      throw new RangeError(
+        `Scheduler interval must be a finite number no greater than 2147483647ms, received ${intervalMs}`,
+      );
+    }
     this.timer = setInterval(() => {
       void this.runOnce();
     }, intervalMs);
