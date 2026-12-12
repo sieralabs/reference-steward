@@ -38,6 +38,8 @@ import {
 import { verifyPolicySignature } from "./signature";
 import { RevisionBroadcaster } from "./sse";
 import { signerMatchesBinding } from "../../runtime/admission";
+import { BILLING_PLAN_LIST, USDC_MAINNET_MINT } from "../billing/plans";
+import { BillingError, BillingService } from "../billing/service";
 
 export type RequestHandler = (
   request: IncomingMessage,
@@ -69,6 +71,9 @@ export interface ApiServerOptions {
   logger?: ApiLogger;
   admittedPolicySigners?: ReadonlyMap<string, string>;
   maxPolicies?: number;
+  billing?: BillingService;
+  treasuryWallet?: string;
+  solanaRpcUrl?: string;
 }
 
 export interface ApiServer extends Server {
@@ -101,6 +106,17 @@ export function createApiServer(
   const maxPolicies = Math.max(1, options.maxPolicies ?? 256);
   const now = (): Date => options.now?.() ?? new Date();
   const nextId = options.idFactory ?? (() => randomUUID());
+  const billing =
+    options.billing ??
+    new BillingService(store.rawDatabase(), {
+      treasuryWallet:
+        options.treasuryWallet ?? process.env.STEWARD_TREASURY_WALLET,
+      solanaRpcUrl:
+        options.solanaRpcUrl ??
+        process.env.SOLANA_RPC_URL ??
+        process.env.HELIUS_RPC_URL,
+      now,
+    });
   const unsubscribe = store.subscribeRevisions((revision) =>
     broadcaster.broadcast(revision),
   );
@@ -168,17 +184,20 @@ export function createApiServer(
     }
 
     if (parts[0] === "policies") {
+      if (!applyOptionalApiKeyMetering(request, response, pathname)) return;
       await handlePolicies(request, response, method, url, parts);
       return;
     }
 
     if (parts[0] === "feed" && parts[1]) {
+      if (!applyOptionalApiKeyMetering(request, response, pathname)) return;
       await handleFeed(request, response, method, url, parts);
       return;
     }
 
     if (parts[0] === "receipt" && parts[1]) {
       requireMethod(request, response, method, ["GET", "HEAD"]);
+      if (!applyOptionalApiKeyMetering(request, response, pathname)) return;
       const id = parts[1];
       const receipt =
         store.getReceipt(id) ??
@@ -194,12 +213,21 @@ export function createApiServer(
 
     if (parts[0] === "lineage" && parts[1]) {
       requireMethod(request, response, method, ["GET", "HEAD"]);
+      if (!applyOptionalApiKeyMetering(request, response, pathname)) return;
       handleLineage(request, response, parts[1]);
       return;
     }
 
     if (pathname === "/admin/cycle") {
       await handleAdminCycle(request, response, method);
+      return;
+    }
+
+    if (
+      pathname.startsWith("/api/billing/") ||
+      pathname.startsWith("/api/dashboard/")
+    ) {
+      await handleBillingApi(request, response, method, pathname, parts);
       return;
     }
 
@@ -704,6 +732,207 @@ export function createApiServer(
     }
   }
 
+  function bearerToken(request: IncomingMessage): string | undefined {
+    const authorization = request.headers.authorization;
+    return authorization?.startsWith("Bearer ")
+      ? authorization.slice("Bearer ".length).trim()
+      : undefined;
+  }
+
+  function applyOptionalApiKeyMetering(
+    request: IncomingMessage,
+    response: ServerResponse,
+    pathname: string,
+  ): boolean {
+    const rawHeader = request.headers["x-api-key"];
+    const supplied =
+      (Array.isArray(rawHeader) ? rawHeader[0] : rawHeader) ??
+      (() => {
+        const token = bearerToken(request);
+        return token?.startsWith("stwd_live_") ? token : undefined;
+      })();
+    if (!supplied || !supplied.trim()) return true;
+    const result = billing.meterApiKey(supplied, pathname);
+    for (const [header, value] of Object.entries(result.headers)) {
+      response.setHeader(header, value);
+    }
+    if (!result.ok) {
+      sendError(
+        request,
+        response,
+        result.status,
+        result.error ?? "API key authorization failed",
+      );
+      return false;
+    }
+    return true;
+  }
+
+  function requireDashboardWallet(request: IncomingMessage): string {
+    const header = request.headers["x-steward-session"];
+    const sessionHeader = Array.isArray(header) ? header[0] : header;
+    return billing.authenticateSession(sessionHeader ?? bearerToken(request));
+  }
+
+  async function handleBillingApi(
+    request: IncomingMessage,
+    response: ServerResponse,
+    method: string,
+    pathname: string,
+    parts: string[],
+  ): Promise<void> {
+    if (pathname === "/api/billing/plans") {
+      requireMethod(request, response, method, ["GET", "HEAD"]);
+      sendJson(request, response, 200, {
+        plans: BILLING_PLAN_LIST,
+        treasuryWallet: billing.getTreasuryWallet(),
+        usdcMint: USDC_MAINNET_MINT,
+        usdcVerificationConfigured: billing.isUsdcVerificationEnabled(),
+      });
+      return;
+    }
+
+    if (pathname === "/api/dashboard/challenge") {
+      requireMethod(request, response, method, ["POST"]);
+      const body = await readJsonBody(request, maxBodyBytes);
+      if (!isRecord(body) || typeof body.wallet !== "string") {
+        throw new HttpError(400, "wallet is required");
+      }
+      const host = String(
+        request.headers.host || "steward.sieralabs.com",
+      ).split(":")[0];
+      sendJson(
+        request,
+        response,
+        200,
+        billing.createChallenge(body.wallet, host),
+      );
+      return;
+    }
+
+    if (pathname === "/api/dashboard/verify") {
+      requireMethod(request, response, method, ["POST"]);
+      const body = await readJsonBody(request, maxBodyBytes);
+      if (
+        !isRecord(body) ||
+        typeof body.wallet !== "string" ||
+        typeof body.nonce !== "string" ||
+        typeof body.signature !== "string"
+      ) {
+        throw new HttpError(400, "wallet, nonce, and signature are required");
+      }
+      sendJson(
+        request,
+        response,
+        200,
+        billing.verifyChallenge({
+          wallet: body.wallet,
+          nonce: body.nonce,
+          signature: body.signature,
+        }),
+      );
+      return;
+    }
+
+    if (pathname === "/api/dashboard/me") {
+      requireMethod(request, response, method, ["GET", "HEAD"]);
+      const wallet = requireDashboardWallet(request);
+      sendJson(request, response, 200, {
+        account: billing.getAccountSummary(wallet),
+        keys: billing.listApiKeys(wallet),
+        orders: billing.listOrders(wallet),
+        treasuryWallet: billing.getTreasuryWallet(),
+        usdcMint: USDC_MAINNET_MINT,
+        usdcVerificationConfigured: billing.isUsdcVerificationEnabled(),
+      });
+      return;
+    }
+
+    if (pathname === "/api/dashboard/trial") {
+      requireMethod(request, response, method, ["POST"]);
+      const wallet = requireDashboardWallet(request);
+      sendJson(request, response, 200, {
+        account: billing.activateTrial(wallet),
+      });
+      return;
+    }
+
+    if (pathname === "/api/dashboard/keys") {
+      const wallet = requireDashboardWallet(request);
+      if (method === "GET" || method === "HEAD") {
+        sendJson(request, response, 200, { keys: billing.listApiKeys(wallet) });
+        return;
+      }
+      if (method === "POST") {
+        const body = await readOptionalJson(request, maxBodyBytes);
+        const label =
+          isRecord(body) && typeof body.label === "string"
+            ? body.label
+            : "default";
+        sendJson(request, response, 201, billing.issueApiKey(wallet, label));
+        return;
+      }
+      methodNotAllowed(request, response, ["GET", "HEAD", "POST"]);
+      return;
+    }
+
+    if (
+      parts.length === 4 &&
+      parts[0] === "api" &&
+      parts[1] === "dashboard" &&
+      parts[2] === "keys"
+    ) {
+      requireMethod(request, response, method, ["DELETE"]);
+      const wallet = requireDashboardWallet(request);
+      sendJson(request, response, 200, {
+        key: billing.revokeApiKey(wallet, parts[3]),
+      });
+      return;
+    }
+
+    if (pathname === "/api/billing/checkout") {
+      requireMethod(request, response, method, ["POST"]);
+      const wallet = requireDashboardWallet(request);
+      const body = await readJsonBody(request, maxBodyBytes);
+      if (!isRecord(body)) {
+        throw new HttpError(400, "request body must be an object");
+      }
+      sendJson(
+        request,
+        response,
+        201,
+        billing.createUsdcOrder(wallet, body.tier),
+      );
+      return;
+    }
+
+    if (pathname === "/api/billing/confirm") {
+      requireMethod(request, response, method, ["POST"]);
+      const wallet = requireDashboardWallet(request);
+      const body = await readJsonBody(request, maxBodyBytes);
+      if (
+        !isRecord(body) ||
+        typeof body.orderId !== "string" ||
+        typeof body.txSignature !== "string"
+      ) {
+        throw new HttpError(400, "orderId and txSignature are required");
+      }
+      sendJson(
+        request,
+        response,
+        200,
+        await billing.confirmUsdcOrder({
+          wallet,
+          orderId: body.orderId,
+          txSignature: body.txSignature,
+        }),
+      );
+      return;
+    }
+
+    sendError(request, response, 404, "not found");
+  }
+
   let shutdownPromise: Promise<void> | undefined;
   server.shutdown = () => {
     shutdownPromise ??= (async () => {
@@ -738,7 +967,9 @@ function isApiPath(pathname: string): boolean {
     pathname.startsWith("/policies/") ||
     pathname.startsWith("/feed/") ||
     pathname.startsWith("/receipt/") ||
-    pathname.startsWith("/lineage/")
+    pathname.startsWith("/lineage/") ||
+    pathname.startsWith("/api/billing/") ||
+    pathname.startsWith("/api/dashboard/")
   );
 }
 
@@ -875,8 +1106,8 @@ function handleRouteError(
     response.end();
     return;
   }
-  if (error instanceof HttpError) {
-    if (error.status === 405 && error.allow)
+  if (error instanceof HttpError || error instanceof BillingError) {
+    if (error instanceof HttpError && error.status === 405 && error.allow)
       response.setHeader("allow", error.allow);
     response.writeHead(error.status, {
       "content-type": "application/json; charset=utf-8",

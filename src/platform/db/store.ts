@@ -908,6 +908,12 @@ export class PlatformStore {
     return this.closed;
   }
 
+  /** Exposes the underlying SQLite connection for co-located billing tables. */
+  rawDatabase(): Database.Database {
+    this.assertOpen();
+    return this.db;
+  }
+
   close(): void {
     if (this.closed) return;
     if (this.transactionDepth > 0) {
