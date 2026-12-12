@@ -11,12 +11,16 @@ import {
   Menu,
   ShieldCheck,
   Terminal,
-  X,
 } from "lucide-react";
+import { API_BASE_URL } from "../lib/feed-client";
 import { cn } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
 import { Card } from "./ui/card";
+import { Dialog, DialogContent } from "./ui/dialog";
+
+export const DASHBOARD_HREF = "#pricing";
+const HEALTH_HREF = API_BASE_URL ? `${API_BASE_URL}/health` : "/health";
 
 export function BrandTile({ size = 28 }: { size?: number }) {
   return (
@@ -123,7 +127,7 @@ export function LandingHeader({
               className="hidden sm:inline-flex"
               asChild
             >
-              <a href="/dashboard">API Keys</a>
+              <a href={DASHBOARD_HREF}>API Keys</a>
             </Button>
             <Button size="sm" asChild>
               <a href="#console">Console</a>
@@ -140,26 +144,14 @@ export function LandingHeader({
         </div>
       </header>
 
-      {mobileOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex flex-col bg-[#141414] p-6 text-white md:hidden"
-          role="dialog"
-          aria-modal="true"
+      <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
+        <DialogContent
           aria-label="Mobile navigation"
+          className="left-0 top-0 h-full w-full max-w-none max-h-none translate-x-0 translate-y-0 rounded-none border-0 bg-[#141414] p-6 overflow-y-auto md:hidden"
         >
-          <div className="flex items-center justify-between">
-            <div className="inline-flex items-center gap-2.5 text-base font-semibold">
-              <BrandTile size={28} />
-              <span>Reference Steward</span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation menu"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-white/[0.12] bg-[#212121] text-white cursor-pointer"
-            >
-              <X className="h-4 w-4" />
-            </button>
+          <div className="inline-flex items-center gap-2.5 text-base font-semibold text-white">
+            <BrandTile size={28} />
+            <span>Reference Steward</span>
           </div>
           <nav className="mt-8 flex flex-col gap-2">
             {NAV_ITEMS.map((item) => (
@@ -173,15 +165,15 @@ export function LandingHeader({
               </a>
             ))}
             <a
-              href="/dashboard"
+              href={DASHBOARD_HREF}
               onClick={() => setMobileOpen(false)}
               className="rounded-2xl border border-[#d6adf2]/30 bg-[#d6adf2]/15 px-4 py-3.5 text-base font-medium text-[#e4c6f8]"
             >
-              Developer Dashboard · API Keys
+              API Access &amp; Tiers
             </a>
           </nav>
-        </div>
-      ) : null}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -351,7 +343,7 @@ export function GuardrailsSection() {
               <a href="#console">Open live inspector</a>
             </Button>
             <Button variant="outline" asChild>
-              <a href="/dashboard">
+              <a href={DASHBOARD_HREF}>
                 <Terminal className="h-4 w-4" /> Developer Dashboard
               </a>
             </Button>
@@ -538,7 +530,7 @@ export function PricingSection() {
               className="mt-6 w-full"
               asChild
             >
-              <a href="/dashboard">{tier.cta}</a>
+              <a href={DASHBOARD_HREF}>{tier.cta}</a>
             </Button>
           </Card>
         ))}
@@ -637,7 +629,7 @@ export function FaqAndFooter({
               <a href="#console">Inspect console</a>
             </Button>
             <Button size="lg" variant="glass" asChild>
-              <a href="/dashboard">Open API Console</a>
+              <a href={DASHBOARD_HREF}>Open API Console</a>
             </Button>
           </div>
         </div>
@@ -675,12 +667,12 @@ export function FaqAndFooter({
                     </a>
                   </li>
                   <li>
-                    <a href="/dashboard" className="hover:text-white">
+                    <a href={DASHBOARD_HREF} className="hover:text-white">
                       Developer Dashboard
                     </a>
                   </li>
                   <li>
-                    <a href="/health" className="hover:text-white">
+                    <a href={HEALTH_HREF} className="hover:text-white">
                       Health Telemetry
                     </a>
                   </li>

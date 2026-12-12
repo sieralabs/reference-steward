@@ -734,22 +734,24 @@ export function ConsoleApp() {
                   {error.message}
                 </State>
               ) : !loading && policies.length === 0 ? (
-                <State
-                  kind="empty"
-                  action={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => void refreshAll()}
-                    >
-                      Check again
-                    </Button>
-                  }
-                >
-                  The API returned no signed policies. Create a policy through
-                  the backend, then refresh.
-                </State>
+                <div id="policy-registry">
+                  <State
+                    kind="empty"
+                    action={
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void refreshAll()}
+                      >
+                        Check again
+                      </Button>
+                    }
+                  >
+                    The API returned no signed policies. Create a policy through
+                    the backend, then refresh.
+                  </State>
+                </div>
               ) : (
                 <>
                   <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
