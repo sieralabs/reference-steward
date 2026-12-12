@@ -60,6 +60,11 @@ export interface ApiLogger {
   error(message: string): void;
 }
 
+export interface ProviderHealthStatus {
+  enabled: boolean;
+  name: string;
+}
+
 export interface ApiServerOptions {
   /** Defaults to a new service bound to the same store. */
   outbox?: OutboxService;
@@ -72,7 +77,7 @@ export interface ApiServerOptions {
   /** Health hint for the local/demo fixture signer. */
   fixtureOnly?: boolean;
   frontendAvailable?: boolean;
-  providerStatus?: () => unknown;
+  providerStatus?: () => ProviderHealthStatus;
   now?: () => Date;
   idFactory?: () => string;
   heartbeatMs?: number;
