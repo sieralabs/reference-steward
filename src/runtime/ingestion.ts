@@ -41,6 +41,8 @@ export interface CoinGeckoProvider {
 
 export interface ProviderStatus {
   enabled: boolean;
+  /** Stable machine-readable provider identifier. */
+  name: "coingecko";
   /** True only while a metadata or evidence cycle is actively executing. */
   running: boolean;
   /** Provider ingestion is periodic rather than a continuously running stream. */
@@ -514,6 +516,7 @@ export class ProviderIngestion {
       this.metadataScheduler.isScheduled || this.evidenceScheduler.isScheduled;
     return {
       enabled: true,
+      name: "coingecko",
       running,
       mode: "scheduled",
       status: running

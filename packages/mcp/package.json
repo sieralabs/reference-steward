@@ -1,5 +1,5 @@
 {
-  "name": "@reference-steward/mcp",
+  "name": "@sieralabssteward/mcp",
   "version": "0.1.0",
   "description": "Stdio MCP server for the public Reference Steward API",
   "type": "module",

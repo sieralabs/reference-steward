@@ -60,6 +60,11 @@ export interface ApiLogger {
   error(message: string): void;
 }
 
+export interface ProviderHealthStatus {
+  enabled: boolean;
+  name: "coingecko";
+}
+
 export interface ApiServerOptions {
   /** Defaults to a new service bound to the same store. */
   outbox?: OutboxService;
@@ -72,7 +77,7 @@ export interface ApiServerOptions {
   /** Health hint for the local/demo fixture signer. */
   fixtureOnly?: boolean;
   frontendAvailable?: boolean;
-  providerStatus?: () => unknown;
+  providerStatus?: () => ProviderHealthStatus;
   now?: () => Date;
   idFactory?: () => string;
   heartbeatMs?: number;
@@ -758,7 +763,10 @@ export function createApiServer(
       uptimeSeconds: Math.floor(process.uptime()),
       database: { ok: databaseOk, engine: "sqlite" },
       counts: databaseOk ? store.counts() : undefined,
-      provider: options.providerStatus?.() ?? { enabled: false },
+      provider: options.providerStatus?.() ?? {
+        enabled: false,
+        name: "coingecko",
+      },
       timestamp: now().toISOString(),
     };
   }

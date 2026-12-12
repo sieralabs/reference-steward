@@ -112,6 +112,7 @@ describe("platform API", () => {
       heartbeatMs: 50,
       providerStatus: () => ({
         enabled: true,
+        name: "coingecko",
         running: false,
         mode: "scheduled",
         status: "waiting-for-next-cycle",
@@ -180,6 +181,7 @@ describe("platform API", () => {
     assert.equal(health.body.ok, true);
     assert.equal(health.body.fixtureOnly, true);
     assert.equal(health.body.database.ok, true);
+    assert.equal(health.body.provider.name, "coingecko");
     assert.equal(health.body.provider.mode, "scheduled");
     assert.equal(health.body.provider.status, "waiting-for-next-cycle");
     assert.equal(health.body.provider.metadataPollIntervalMs, 60_000);
@@ -418,6 +420,10 @@ describe("platform API", () => {
     assert.match(openapiText, /ProviderStatus:/);
     assert.match(
       openapiText,
+      /name:\n\s+type: string\n\s+enum:\n\s+- coingecko/,
+    );
+    assert.match(
+      openapiText,
       /mode:\n\s+type: string\n\s+enum:\n\s+- scheduled/,
     );
     assert.match(openapiText, /metadataPollIntervalMs:/);
@@ -449,6 +455,11 @@ describe("platform API", () => {
     assert.match(llmsRes.headers.get("content-type") ?? "", /text\/plain/);
     const llmsText = await llmsRes.text();
     assert.match(llmsText, /# Reference Steward/);
+    assert.match(llmsText, /npm install @sieralabssteward\/sdk/);
+    assert.match(
+      llmsText,
+      /new ReferenceStewardClient\(\{ baseUrl: "https:\/\/steward\.sieralabs\.com" \}\)/,
+    );
     assert.match(llmsText, /\/openapi\.yaml/);
     assert.match(llmsText, /POST \/policies\/\{id\}\/simulate/);
     assert.doesNotMatch(llmsText, /\/feed\/\{id\}\/simulate/);

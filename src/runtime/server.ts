@@ -310,7 +310,8 @@ export async function startRuntime(
     ...(ingestionPolicySigners.size > 0
       ? { admittedPolicySigners: ingestionPolicySigners }
       : {}),
-    providerStatus: () => ingestion?.status() ?? { enabled: false },
+    providerStatus: () =>
+      ingestion?.status() ?? { enabled: false, name: "coingecko" },
     fallback,
   });
 

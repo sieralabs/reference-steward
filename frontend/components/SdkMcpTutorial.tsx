@@ -10,7 +10,7 @@ const REPOSITORY_BUILD_COMMANDS = [
   "cd reference-steward",
   "pnpm install --frozen-lockfile",
   "pnpm --filter @sieralabssteward/sdk build",
-  "pnpm --filter @reference-steward/mcp build",
+  "pnpm --filter @sieralabssteward/mcp build",
 ].join("\n");
 
 const NPM_INSTALL_COMMAND = "npm install @sieralabssteward/sdk";
