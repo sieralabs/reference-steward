@@ -17,6 +17,21 @@ function defaultPolicyPrice(policyId: string): number {
   return 58.12;
 }
 
+function policyDexPair(policy: Policy): [string, string] {
+  const id = policy.id.toLowerCase();
+  const name = policy.name.toLowerCase();
+  if (id.includes("punch") || name.includes("pumpswap")) {
+    return ["pumpswap", "meteora"];
+  }
+  if (id.includes("wsol") || name.includes("raydium clmm")) {
+    return ["orca", "raydium-clmm"];
+  }
+  if (name.includes("raydium + orca")) {
+    return ["raydium", "orca"];
+  }
+  return ["orca", "raydium"];
+}
+
 function roundPrice(value: number): number {
   return Number(value.toPrecision(6));
 }
@@ -37,13 +52,14 @@ function makePoolObservation(
   const candleTime = new Date(
     Date.parse(options.fetchedAt) - 60_000,
   ).toISOString();
+  const dexes = policyDexPair(policy);
   return {
     id: `sim-obs-${policy.id}-${index + 1}`,
     network: policy.network,
     baseMint: options.baseMint ?? policy.baseMint,
     quoteMint: policy.quoteMint,
     poolAddress,
-    dex: index === 0 ? "orca" : "raydium",
+    dex: index === 0 ? dexes[0] : dexes[1],
     fetchedAt: options.fetchedAt,
     source: "coingecko",
     priceUsd: price,

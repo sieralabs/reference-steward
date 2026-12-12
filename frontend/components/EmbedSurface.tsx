@@ -74,7 +74,7 @@ export function EmbedSurface({ policyId }: { policyId: string }) {
   const name = policy?.name ?? `Policy ${short(policyId, 8)}`;
 
   return (
-    <main className="min-h-screen bg-[#141414] p-3 text-white">
+    <main className="bg-[#141414] p-3 text-white">
       <section
         className="mx-auto max-w-md rounded-2xl border border-white/[0.1] bg-[#212121] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
         data-testid="embed-route"

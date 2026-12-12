@@ -478,7 +478,10 @@ export function DashboardClient() {
                       onClick={() => void signInWithWallet(wallet)}
                     >
                       <Wallet className="h-4 w-4" />
-                      Connect {wallet.name}
+                      Connect{" "}
+                      {wallet.name.toLowerCase() === "metamask"
+                        ? "MetaMask (Solana Snap)"
+                        : wallet.name}
                     </Button>
                   ))}
                 </div>
