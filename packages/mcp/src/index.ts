@@ -30,15 +30,21 @@ const observationSchema = z.object({
     .describe("Network name; solana is the supported network"),
   baseMint: z
     .string()
-    .min(32)
+    .trim()
+    .min(1)
+    .max(256)
     .describe("Exact base token mint from the policy"),
   quoteMint: z
     .string()
-    .min(32)
+    .trim()
+    .min(1)
+    .max(256)
     .describe("Exact quote token mint from the policy"),
   poolAddress: z
     .string()
-    .min(32)
+    .trim()
+    .min(1)
+    .max(256)
     .describe("Approved pool address from the policy"),
   dex: z.string().optional(),
   fetchedAt: z.string().datetime({ offset: true }).optional(),
