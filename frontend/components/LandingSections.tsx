@@ -16,7 +16,6 @@ import { API_BASE_URL } from "../lib/feed-client";
 import { cn } from "../lib/utils";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
 import { Dialog, DialogContent } from "./ui/dialog";
 
 export const DASHBOARD_HREF = "/dashboard";
@@ -108,7 +107,12 @@ export function LandingHeader({
               <a
                 key={item.href}
                 href={item.href}
-                onClick={() => onNavigate?.(item.href)}
+                onClick={(event) => {
+                  if (onNavigate) {
+                    event.preventDefault();
+                    onNavigate(item.href);
+                  }
+                }}
                 className="rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[#dcdcdc] transition-colors hover:bg-white/[0.08] hover:text-white"
               >
                 {item.label}
@@ -141,7 +145,15 @@ export function LandingHeader({
               <a href={DASHBOARD_HREF}>API Keys</a>
             </Button>
             <Button size="sm" asChild>
-              <a href="#console" onClick={() => onNavigate?.("#console")}>
+              <a
+                href="#console"
+                onClick={(event) => {
+                  if (onNavigate) {
+                    event.preventDefault();
+                    onNavigate("#console");
+                  }
+                }}
+              >
                 Console
               </a>
             </Button>
@@ -248,18 +260,20 @@ export function HeroSection({
   policiesCount,
   liveCount,
   loading = false,
+  onNavigate,
 }: {
   policiesCount: number;
   liveCount: number;
   loading?: boolean;
+  onNavigate?: (href: string) => void;
 }) {
   return (
     <section
       id="top"
-      className="relative overflow-hidden pt-10 pb-10 sm:pt-14 sm:pb-12"
+      className="relative overflow-hidden pt-6 pb-6 sm:pt-9 sm:pb-8"
     >
       <div className="hero-grid pointer-events-none absolute inset-0" />
-      <div className="hero-plasma pointer-events-none absolute -top-24 inset-x-0 h-[520px]" />
+      <div className="hero-plasma pointer-events-none absolute -top-24 inset-x-0 h-[440px]" />
 
       <div className="relative z-10 mx-auto max-w-[1280px] px-4 sm:px-6 lg:px-10 text-center">
         <div className="inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-white/[0.12] bg-[#141414]/85 px-2.5 py-1 text-xs text-[#dcdcdc] backdrop-blur-md">
@@ -275,13 +289,13 @@ export function HeroSection({
           </span>
         </div>
 
-        <h1 className="mx-auto mt-6 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-[clamp(2.5rem,6.6vw,5.25rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-white">
+        <h1 className="mx-auto mt-4 flex flex-wrap items-center justify-center gap-x-3.5 gap-y-2 text-[clamp(2.25rem,5.4vw,4.25rem)] font-semibold leading-[0.98] tracking-[-0.045em] text-white">
           <span>Trustworthy</span>
-          <BrandTile size={54} />
+          <BrandTile size={48} />
           <span>Feeds</span>
         </h1>
 
-        <p className="mx-auto mt-5 max-w-2xl text-[15px] sm:text-[18px] leading-[1.55] text-[#dcdcdc]">
+        <p className="mx-auto mt-3.5 max-w-2xl text-[15px] sm:text-[17px] leading-[1.55] text-[#dcdcdc]">
           Built for Solana DEXs, wallets, and trading agents: verify exact
           Base58 token mints across{" "}
           <span className="font-medium text-white">CoinGecko Pro</span> pools,
@@ -289,18 +303,36 @@ export function HeroSection({
           SHA-256 evidence bundles.
         </p>
 
-        <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
           <Button size="lg" asChild>
-            <a href="#console">
+            <a
+              href="#console"
+              onClick={(event) => {
+                if (onNavigate) {
+                  event.preventDefault();
+                  onNavigate("#console");
+                }
+              }}
+            >
               Inspect live console <ArrowRight className="h-4 w-4" />
             </a>
           </Button>
           <Button size="lg" variant="glass" asChild>
-            <a href="#pricing">API tiers &amp; dashboard</a>
+            <a
+              href="#pricing"
+              onClick={(event) => {
+                if (onNavigate) {
+                  event.preventDefault();
+                  onNavigate("#pricing");
+                }
+              }}
+            >
+              API tiers &amp; dashboard
+            </a>
           </Button>
         </div>
 
-        <SponsorBadgesStrip className="mt-7" />
+        <SponsorBadgesStrip className="mt-5" />
       </div>
     </section>
   );
@@ -341,79 +373,89 @@ const GUARDRAIL_CARDS = [
   },
 ] as const;
 
+export function GuardrailsWorkspaceView({
+  onOpenConsole,
+}: {
+  onOpenConsole?: () => void;
+}) {
+  return (
+    <section id="guardrails" className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <Badge variant="lavender">Deterministic Policy Engine</Badge>
+          <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+            Guardrails over guesswork.
+          </h3>
+          <p className="max-w-2xl text-sm leading-relaxed text-[#979797]">
+            Built by SIERA Labs to keep downstream wallets, embeds, and
+            autonomous agents immune to thin-pool spoofing and silent oracle
+            staleness.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {onOpenConsole ? (
+            <Button type="button" size="sm" onClick={onOpenConsole}>
+              Open live inspector
+            </Button>
+          ) : null}
+          <Button variant="outline" size="sm" asChild>
+            <a href={DASHBOARD_HREF}>
+              <Terminal className="h-3.5 w-3.5" /> Developer Dashboard
+            </a>
+          </Button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 divide-y divide-white/[0.08] border-y border-white/[0.08] sm:grid-cols-2 sm:divide-x">
+        {GUARDRAIL_CARDS.map((card) => {
+          const Icon = card.icon;
+          return (
+            <div key={card.index} className="space-y-3 py-5 sm:px-5">
+              <div className="flex items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "inline-flex h-8 w-8 items-center justify-center rounded-xl text-[#141414]",
+                    card.bg,
+                  )}
+                >
+                  <Icon className="h-4 w-4 stroke-[2]" />
+                </span>
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#979797]">
+                  {card.index} · {card.chip}
+                </span>
+              </div>
+              <h4 className="text-base font-semibold text-white">
+                {card.title}
+              </h4>
+              <p className="text-xs leading-relaxed text-[#979797]">
+                {card.body}
+              </p>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 text-xs text-[#979797]">
+        <div>
+          <div className="font-mono text-white">SQLite WAL</div>
+          <div>Append-only triggers &amp; outbox</div>
+        </div>
+        <div>
+          <div className="font-mono text-white">Replay verified</div>
+          <div>Identical SHA-256 decision hash</div>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export function GuardrailsSection() {
   return (
     <section
       id="guardrails"
       className="mx-auto max-w-[1280px] px-4 py-20 sm:px-6 lg:px-10 lg:py-28"
     >
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-        <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
-          <Badge variant="lavender">Deterministic Policy Engine</Badge>
-          <h2 className="text-[clamp(2.25rem,4.5vw,3.75rem)] font-medium leading-[1.02] tracking-[-0.045em] text-white">
-            Guardrails over guesswork.
-          </h2>
-          <p className="max-w-md text-[15px] leading-relaxed text-[#979797]">
-            Built by SIERA Labs to keep downstream wallets, embeds, and
-            autonomous agents immune to thin-pool spoofing and silent oracle
-            staleness.
-          </p>
-          <div className="flex flex-wrap gap-3 pt-1">
-            <Button variant="default" asChild>
-              <a href="#console">Open live inspector</a>
-            </Button>
-            <Button variant="outline" asChild>
-              <a href={DASHBOARD_HREF}>
-                <Terminal className="h-4 w-4" /> Developer Dashboard
-              </a>
-            </Button>
-          </div>
-          <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/[0.08] text-xs text-[#979797]">
-            <div>
-              <div className="font-mono text-white">SQLite WAL</div>
-              <div>Append-only triggers &amp; outbox</div>
-            </div>
-            <div>
-              <div className="font-mono text-white">Replay verified</div>
-              <div>Identical SHA-256 decision hash</div>
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:col-span-7 space-y-5">
-          {GUARDRAIL_CARDS.map((card) => {
-            const Icon = card.icon;
-            return (
-              <div
-                key={card.index}
-                className={cn(
-                  "relative overflow-hidden rounded-[28px] border border-[#141414]/20 p-7 sm:p-9 text-[#141414] min-h-[290px] flex flex-col justify-between transition-transform duration-200 hover:-translate-y-0.5",
-                  card.bg,
-                )}
-              >
-                <div className="pastel-grid pointer-events-none absolute inset-0" />
-                <div className="relative z-10 flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs font-semibold text-[#141414]/75">
-                    {card.index}
-                  </span>
-                  <span className="rounded-full bg-[#141414]/12 px-3 py-1 font-mono text-[11px] font-semibold tracking-wider text-[#141414]">
-                    {card.chip}
-                  </span>
-                </div>
-                <div className="relative z-10 mt-8 space-y-2.5">
-                  <Icon className="h-8 w-8 stroke-[1.75] text-[#141414]" />
-                  <h3 className="text-2xl sm:text-[28px] font-semibold leading-tight tracking-[-0.03em]">
-                    {card.title}
-                  </h3>
-                  <p className="max-w-xl text-[15px] leading-relaxed text-[#141414]/80">
-                    {card.body}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+      <GuardrailsWorkspaceView />
     </section>
   );
 }
@@ -477,45 +519,41 @@ const PRICING_TIERS = [
   },
 ] as const;
 
-export function PricingSection() {
+export function PricingWorkspaceView() {
   return (
-    <section
-      id="pricing"
-      className="mx-auto max-w-[1280px] border-t border-white/[0.06] px-4 py-20 sm:px-6 lg:px-10 lg:py-28"
-    >
-      <div className="text-center max-w-3xl mx-auto">
-        <span className="text-xs font-medium uppercase tracking-[0.12em] text-[#979797]">
-          Open Console · Metered Production API
-        </span>
-        <div className="mt-4 text-[clamp(4rem,10vw,7.5rem)] font-bold leading-[0.9] tracking-[-0.06em] text-white">
-          $0
-        </div>
-        <h2 className="mt-3 text-2xl sm:text-3xl font-medium tracking-[-0.03em] text-[#dcdcdc]">
-          Free console verification. Metered scale when bots ship.
-        </h2>
-        <div className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-sm text-[#979797]">
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="h-4 w-4 text-[#31cf76]" /> Passwordless Ed25519
-            SIWS
+    <section id="pricing" className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+            Open Console · Metered Production API
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="h-4 w-4 text-[#31cf76]" /> Direct Mainnet USDC
-          </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Check className="h-4 w-4 text-[#31cf76]" /> Replay-verified SQLite
-          </span>
+          <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+            $0 console verification. Metered scale when bots ship.
+          </h3>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 pt-1 text-xs text-[#979797]">
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-[#31cf76]" /> Passwordless
+              Ed25519 SIWS
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-[#31cf76]" /> Direct Mainnet
+              USDC
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Check className="h-3.5 w-3.5 text-[#31cf76]" /> Replay-verified
+              SQLite
+            </span>
+          </div>
         </div>
       </div>
 
-      <div className="mt-12 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 divide-y divide-white/[0.08] border-y border-white/[0.08] sm:grid-cols-2 lg:grid-cols-4 sm:divide-x">
         {PRICING_TIERS.map((tier) => (
-          <Card
+          <div
             key={tier.id}
             className={cn(
-              "flex flex-col justify-between p-6",
-              tier.highlight
-                ? "border-[#d6adf2]/45 bg-[#24212a] shadow-[0_0_0_1px_rgba(214,173,242,0.2),inset_0_1px_0_rgba(255,255,255,0.1)]"
-                : "bg-[#212121]",
+              "flex flex-col justify-between py-5 sm:px-4",
+              tier.highlight ? "bg-[#d6adf2]/[0.04]" : "",
             )}
           >
             <div>
@@ -527,16 +565,16 @@ export function PricingSection() {
                   <Badge variant="lavender">Recommended</Badge>
                 ) : null}
               </div>
-              <div className="mt-4 flex items-baseline gap-1.5">
-                <span className="text-3xl font-semibold tracking-tight text-white tabular-nums">
+              <div className="mt-3 flex items-baseline gap-1.5">
+                <span className="text-2xl font-semibold tracking-tight text-white tabular-nums">
                   {tier.price}
                 </span>
                 <span className="text-xs text-[#979797]">/{tier.cadence}</span>
               </div>
-              <div className="mt-2 font-mono text-xs text-[#d6adf2]">
+              <div className="mt-1.5 font-mono text-xs text-[#d6adf2]">
                 {tier.rate}
               </div>
-              <ul className="mt-5 space-y-2.5 text-xs text-[#dcdcdc]">
+              <ul className="mt-4 space-y-2 text-xs text-[#dcdcdc]">
                 {tier.features.map((feat) => (
                   <li key={feat} className="flex items-start gap-2">
                     <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#31cf76]" />
@@ -547,14 +585,26 @@ export function PricingSection() {
             </div>
             <Button
               variant={tier.highlight ? "default" : "secondary"}
-              className="mt-6 w-full"
+              size="sm"
+              className="mt-5 w-full"
               asChild
             >
               <a href={`${DASHBOARD_HREF}?plan=${tier.id}`}>{tier.cta}</a>
             </Button>
-          </Card>
+          </div>
         ))}
       </div>
+    </section>
+  );
+}
+
+export function PricingSection() {
+  return (
+    <section
+      id="pricing"
+      className="mx-auto max-w-[1280px] border-t border-white/[0.06] px-4 py-20 sm:px-6 lg:px-10 lg:py-28"
+    >
+      <PricingWorkspaceView />
     </section>
   );
 }
@@ -578,6 +628,210 @@ const FAQS = [
   },
 ] as const;
 
+export function FaqWorkspaceView() {
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+
+  return (
+    <section id="faq" className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-1.5">
+          <span className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+            Architecture &amp; Audit FAQ
+          </span>
+          <h3 className="text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+            Questions
+          </h3>
+          <p className="max-w-2xl text-sm leading-relaxed text-[#979797]">
+            How fail-closed policies, CoinGecko ingestion limits, Devnet Memo
+            receipts, and metered USDC keys work together.
+          </p>
+        </div>
+        <Button size="sm" variant="outline" asChild>
+          <a href={DASHBOARD_HREF}>Open API Console</a>
+        </Button>
+      </div>
+
+      <div className="divide-y divide-white/[0.08] border-y border-white/[0.08]">
+        {FAQS.map((item, index) => {
+          const isOpen = openIndex === index;
+          return (
+            <div key={item.q}>
+              <button
+                type="button"
+                onClick={() => setOpenIndex(isOpen ? null : index)}
+                className="flex w-full items-center justify-between gap-4 py-4 text-left text-sm sm:text-base font-medium text-white hover:text-[#d6adf2] transition-colors cursor-pointer"
+                aria-expanded={isOpen}
+              >
+                <span>{item.q}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 shrink-0 text-[#979797] transition-transform duration-150",
+                    isOpen ? "rotate-180 text-white" : "",
+                  )}
+                />
+              </button>
+              {isOpen ? (
+                <p className="pb-4 text-xs sm:text-sm leading-relaxed text-[#979797]">
+                  {item.a}
+                </p>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function SiteFooter({
+  liveCount,
+  totalCount,
+  onNavigate,
+}: {
+  liveCount: number;
+  totalCount: number;
+  onNavigate?: (href: string) => void;
+}) {
+  const navLink = (href: string, label: string) => (
+    <a
+      href={href}
+      onClick={(event) => {
+        if (onNavigate) {
+          event.preventDefault();
+          onNavigate(href);
+        }
+      }}
+      className="hover:text-white"
+    >
+      {label}
+    </a>
+  );
+
+  return (
+    <footer className="border-t border-white/[0.08] bg-[#1a1a1a] text-sm text-[#979797]">
+      <div className="mx-auto max-w-[1280px] px-4 py-12 sm:px-6 lg:px-10">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
+          <div className="lg:col-span-5 space-y-4">
+            <div className="inline-flex items-center gap-2.5 text-base font-semibold text-white">
+              <BrandTile size={28} />
+              <span>Reference Steward</span>
+            </div>
+            <p className="max-w-sm text-lg font-medium leading-snug text-white">
+              Deterministic market-data reliability for Solana policies,
+              wallets, and autonomous agents.
+            </p>
+            <SponsorBadgesStrip className="justify-start pt-1" />
+          </div>
+
+          <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">
+            <div className="space-y-3">
+              <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
+                Platform
+              </div>
+              <ul className="space-y-2 text-xs">
+                <li>{navLink("#console", "Operator Console")}</li>
+                <li>{navLink("#policy-registry", "Signed Policies")}</li>
+                <li>
+                  <a href={DASHBOARD_HREF} className="hover:text-white">
+                    Developer Dashboard
+                  </a>
+                </li>
+                <li>
+                  <a href={HEALTH_HREF} className="hover:text-white">
+                    Health Telemetry
+                  </a>
+                </li>
+              </ul>
+            </div>
+            <div className="space-y-3">
+              <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
+                Safety Specs
+              </div>
+              <ul className="space-y-2 text-xs">
+                <li>{navLink("#guardrails", "Exact Mint Identity")}</li>
+                <li>{navLink("#guardrails", "N-Pool Corroboration")}</li>
+                <li>{navLink("#guardrails", "Hysteresis Switching")}</li>
+                <li>{navLink("#pricing", "API Tiers")}</li>
+              </ul>
+            </div>
+            <div className="space-y-3">
+              <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
+                Ecosystem
+              </div>
+              <ul className="space-y-2 text-xs">
+                <li>
+                  <a
+                    href="https://www.coingecko.com/en/api"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="hover:text-white"
+                  >
+                    CoinGecko Pro API
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://solana.com"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="hover:text-white"
+                  >
+                    Solana Network
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="https://github.com/sieralabs/reference-steward"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="hover:text-white"
+                  >
+                    GitHub Repository
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/openapi.yaml"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="hover:text-white"
+                  >
+                    OpenAPI YAML
+                  </a>
+                </li>
+                <li>
+                  <a
+                    href="/llms.txt"
+                    target="_blank"
+                    rel="noreferrer noopener"
+                    className="hover:text-white"
+                  >
+                    LLMs Guide (/llms.txt)
+                  </a>
+                </li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.06] pt-6 text-xs">
+          <span>© 2026 SIERA Labs. All rights reserved.</span>
+          <span className="inline-flex items-center gap-2 text-[#dcdcdc] tabular-nums">
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                liveCount > 0 ? "bg-[#31cf76]" : "bg-[#ff9412]",
+              )}
+            />
+            Solana Mainnet USDC Billing · Devnet Memo Proofs · CoinGecko API ·{" "}
+            {liveCount}/{totalCount} live
+          </span>
+        </div>
+      </div>
+    </footer>
+  );
+}
+
 export function FaqAndFooter({
   liveCount,
   totalCount,
@@ -585,221 +839,12 @@ export function FaqAndFooter({
   liveCount: number;
   totalCount: number;
 }) {
-  const [openIndex, setOpenIndex] = useState<number | null>(0);
-
   return (
     <>
-      <section
-        id="faq"
-        className="mx-auto max-w-[1280px] border-t border-white/[0.06] px-4 py-20 sm:px-6 lg:px-10"
-      >
-        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-          <div className="lg:col-span-5 lg:sticky lg:top-24 h-fit space-y-3">
-            <h2 className="text-[clamp(2rem,4vw,3.25rem)] font-medium tracking-[-0.045em] text-white">
-              Questions
-            </h2>
-            <p className="text-[15px] leading-relaxed text-[#979797]">
-              How fail-closed policies, CoinGecko ingestion limits, Memo
-              receipts, and metered USDC keys work together.
-            </p>
-          </div>
-          <div className="lg:col-span-7 divide-y divide-white/[0.08] border-y border-white/[0.08]">
-            {FAQS.map((item, index) => {
-              const isOpen = openIndex === index;
-              return (
-                <div key={item.q}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenIndex(isOpen ? null : index)}
-                    className="flex w-full items-center justify-between gap-4 py-5 text-left text-base font-medium text-white hover:text-[#d6adf2] transition-colors cursor-pointer"
-                    aria-expanded={isOpen}
-                  >
-                    <span>{item.q}</span>
-                    <ChevronDown
-                      className={cn(
-                        "h-4 w-4 shrink-0 text-[#979797] transition-transform duration-150",
-                        isOpen ? "rotate-180 text-white" : "",
-                      )}
-                    />
-                  </button>
-                  {isOpen ? (
-                    <p className="pb-5 text-sm leading-relaxed text-[#979797]">
-                      {item.a}
-                    </p>
-                  ) : null}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+      <section className="mx-auto max-w-[1280px] border-t border-white/[0.06] px-4 py-20 sm:px-6 lg:px-10">
+        <FaqWorkspaceView />
       </section>
-
-      <section className="relative overflow-hidden border-t border-white/[0.06] bg-[#141414]">
-        <div className="honeycomb-glow pointer-events-none absolute inset-0" />
-        <div className="relative z-10 mx-auto max-w-[1280px] px-4 py-20 text-center sm:px-6 lg:px-10">
-          <h2 className="text-3xl sm:text-5xl font-semibold tracking-[-0.04em] text-white">
-            Deploy honest price feeds.
-          </h2>
-          <p className="mx-auto mt-3 max-w-xl text-sm sm:text-base text-[#dcdcdc]">
-            Run Reference Steward against exact Solana mints with replayable
-            CoinGecko evidence and SHA-256 audit bundles.
-          </p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Button size="lg" asChild>
-              <a href="#console">Inspect console</a>
-            </Button>
-            <Button size="lg" variant="glass" asChild>
-              <a href={DASHBOARD_HREF}>Open API Console</a>
-            </Button>
-          </div>
-        </div>
-      </section>
-
-      <footer className="border-t border-white/[0.08] bg-[#1a1a1a] text-sm text-[#979797]">
-        <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-10">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5 space-y-4">
-              <div className="inline-flex items-center gap-2.5 text-base font-semibold text-white">
-                <BrandTile size={28} />
-                <span>Reference Steward</span>
-              </div>
-              <p className="max-w-sm text-lg font-medium leading-snug text-white">
-                Deterministic market-data reliability for Solana policies,
-                wallets, and autonomous agents.
-              </p>
-              <SponsorBadgesStrip className="justify-start pt-1" />
-            </div>
-
-            <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 lg:col-span-7">
-              <div className="space-y-3">
-                <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
-                  Platform
-                </div>
-                <ul className="space-y-2 text-xs">
-                  <li>
-                    <a href="#console" className="hover:text-white">
-                      Operator Console
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#policy-registry" className="hover:text-white">
-                      Signed Policies
-                    </a>
-                  </li>
-                  <li>
-                    <a href={DASHBOARD_HREF} className="hover:text-white">
-                      Developer Dashboard
-                    </a>
-                  </li>
-                  <li>
-                    <a href={HEALTH_HREF} className="hover:text-white">
-                      Health Telemetry
-                    </a>
-                  </li>
-                </ul>
-              </div>
-              <div className="space-y-3">
-                <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
-                  Safety Specs
-                </div>
-                <ul className="space-y-2 text-xs">
-                  <li>
-                    <a href="#guardrails" className="hover:text-white">
-                      Exact Mint Identity
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#guardrails" className="hover:text-white">
-                      N-Pool Corroboration
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#guardrails" className="hover:text-white">
-                      Hysteresis Switching
-                    </a>
-                  </li>
-                  <li>
-                    <a href="#pricing" className="hover:text-white">
-                      API Tiers
-                    </a>
-                  </li>
-                </ul>
-              </div>
-              <div className="space-y-3">
-                <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
-                  Ecosystem
-                </div>
-                <ul className="space-y-2 text-xs">
-                  <li>
-                    <a
-                      href="https://www.coingecko.com/en/api"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      CoinGecko Pro API
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="https://solana.com"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      Solana Network
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="https://github.com/sieralabs/reference-steward"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      GitHub Repository
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="/openapi.yaml"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      OpenAPI YAML
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="/llms.txt"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      LLMs Guide (/llms.txt)
-                    </a>
-                  </li>
-                </ul>
-              </div>
-            </div>
-          </div>
-
-          <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-white/[0.06] pt-6 text-xs">
-            <span>© 2026 SIERA Labs. All rights reserved.</span>
-            <span className="inline-flex items-center gap-2 text-[#dcdcdc] tabular-nums">
-              <span
-                className={cn(
-                  "h-2 w-2 rounded-full",
-                  liveCount > 0 ? "bg-[#31cf76]" : "bg-[#ff9412]",
-                )}
-              />
-              Solana Mainnet USDC Billing · Devnet Memo Proofs · CoinGecko API ·{" "}
-              {liveCount}/{totalCount} live
-            </span>
-          </div>
-        </div>
-      </footer>
+      <SiteFooter liveCount={liveCount} totalCount={totalCount} />
     </>
   );
 }

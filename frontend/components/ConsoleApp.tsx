@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  CreditCard,
   ExternalLink,
   GitBranch,
+  HelpCircle,
   History as HistoryIcon,
   Layers,
   Plus,
   RefreshCw,
   Shield,
+  ShieldCheck,
   SlidersHorizontal,
 } from "lucide-react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
@@ -25,11 +28,12 @@ import {
 import { cn } from "../lib/utils";
 import { EmbedCard } from "./EmbedCard";
 import {
-  FaqAndFooter,
-  GuardrailsSection,
+  FaqWorkspaceView,
+  GuardrailsWorkspaceView,
   HeroSection,
   LandingHeader,
-  PricingSection,
+  PricingWorkspaceView,
+  SiteFooter,
 } from "./LandingSections";
 import { LineageDrawer } from "./LineageDrawer";
 import { PolicyEditor } from "./PolicyEditor";
@@ -43,7 +47,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { WalletCard } from "./WalletCard";
 
 type Tab = "overview" | "simulator" | "receipt";
-type SidebarNav = "console" | "policies" | "receipts";
+type SidebarNav =
+  "console" | "policies" | "receipts" | "guardrails" | "pricing" | "faq";
 type EditorState = { mode: "create" } | { mode: "edit"; policy: Policy };
 type SseState = {
   state: "idle" | "connecting" | "open" | "error";
@@ -196,7 +201,7 @@ function compactHoldStreaks(decisions: Decision[]): HistoryEntry[] {
   return result;
 }
 
-const INITIAL_HISTORY_WINDOW = 20;
+const INITIAL_HISTORY_WINDOW = 8;
 
 function DecisionHistory({
   entry,
@@ -253,7 +258,7 @@ function DecisionHistory({
           </div>
         ) : null}
       </div>
-      <div className="mt-3 max-h-[420px] divide-y divide-white/[0.06] overflow-y-auto pr-1">
+      <div className="mt-3 divide-y divide-white/[0.06]">
         {entry.historyLoading ? (
           <div className="py-2">
             <State kind="loading">Loading decision history…</State>
@@ -693,7 +698,7 @@ function PolicyControls({
           ) : !versions || versions.length === 0 ? (
             <State kind="empty">No retained policy versions returned.</State>
           ) : (
-            <div className="max-h-44 divide-y divide-white/[0.06] overflow-y-auto pr-1 text-xs">
+            <div className="divide-y divide-white/[0.06] text-xs">
               {versions.map((ver) => (
                 <div
                   key={`${ver.id}:v${ver.version ?? "0"}`}
@@ -726,7 +731,6 @@ export function ConsoleApp() {
   const userSelectedRef = useRef(false);
   const [tab, setTab] = useState<Tab>("overview");
   const [activeNav, setActiveNav] = useState<SidebarNav>("console");
-  const workspaceScrollRef = useRef<HTMLElement>(null);
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
@@ -798,27 +802,36 @@ export function ConsoleApp() {
   const openConsole = () => {
     setTab("overview");
     setActiveNav("console");
-    workspaceScrollRef.current?.scrollTo({ top: 0 });
   };
 
   const openPolicies = () => {
     setActiveNav("policies");
-    workspaceScrollRef.current?.scrollTo({ top: 0 });
   };
 
   const openReceipts = () => {
     setTab("receipt");
     setActiveNav("receipts");
-    workspaceScrollRef.current?.scrollTo({ top: 0 });
+  };
+
+  const openGuardrails = () => {
+    setActiveNav("guardrails");
+  };
+
+  const openPricing = () => {
+    setActiveNav("pricing");
+  };
+
+  const openFaq = () => {
+    setActiveNav("faq");
   };
 
   const handleHeaderNavigate = (href: string) => {
-    if (href === "#policy-registry") {
-      openPolicies();
-      scrollToSection("console");
-    } else if (href === "#console") {
-      openConsole();
-    }
+    if (href === "#policy-registry") openPolicies();
+    else if (href === "#guardrails") openGuardrails();
+    else if (href === "#pricing") openPricing();
+    else if (href === "#faq") openFaq();
+    else openConsole();
+    scrollToSection("console");
   };
 
   const liveCount = policies.filter(
@@ -851,6 +864,7 @@ export function ConsoleApp() {
         policiesCount={policies.length}
         liveCount={liveCount}
         loading={loading}
+        onNavigate={handleHeaderNavigate}
       />
 
       <main
@@ -914,66 +928,76 @@ export function ConsoleApp() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr] lg:h-[780px]">
-            <aside className="hidden lg:flex lg:h-[780px] flex-col justify-between border-r border-white/[0.08] bg-[#141414] p-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr]">
+            <aside className="hidden lg:flex flex-col justify-between border-r border-white/[0.08] bg-[#141414] p-4">
               <div className="space-y-1.5">
                 <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
                   Workspace
                 </div>
-                <button
-                  type="button"
-                  onClick={openConsole}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
-                    activeNav === "console"
-                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
-                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
-                  )}
-                >
-                  <Layers
-                    className={cn(
-                      "h-4 w-4",
-                      activeNav === "console" ? "text-[#d6adf2]" : "",
-                    )}
-                  />
-                  <span>Console</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openPolicies}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
-                    activeNav === "policies"
-                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
-                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
-                  )}
-                >
-                  <Shield
-                    className={cn(
-                      "h-4 w-4",
-                      activeNav === "policies" ? "text-[#d6adf2]" : "",
-                    )}
-                  />
-                  <span>Policies</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={openReceipts}
-                  className={cn(
-                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
-                    activeNav === "receipts"
-                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
-                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
-                  )}
-                >
-                  <SlidersHorizontal
-                    className={cn(
-                      "h-4 w-4",
-                      activeNav === "receipts" ? "text-[#d6adf2]" : "",
-                    )}
-                  />
-                  <span>Receipts</span>
-                </button>
+                {(
+                  [
+                    {
+                      id: "console",
+                      label: "Console",
+                      icon: Layers,
+                      onClick: openConsole,
+                    },
+                    {
+                      id: "policies",
+                      label: "Policies",
+                      icon: Shield,
+                      onClick: openPolicies,
+                    },
+                    {
+                      id: "receipts",
+                      label: "Receipts",
+                      icon: SlidersHorizontal,
+                      onClick: openReceipts,
+                    },
+                    {
+                      id: "guardrails",
+                      label: "Guardrails",
+                      icon: ShieldCheck,
+                      onClick: openGuardrails,
+                    },
+                    {
+                      id: "pricing",
+                      label: "Pricing",
+                      icon: CreditCard,
+                      onClick: openPricing,
+                    },
+                    {
+                      id: "faq",
+                      label: "FAQ",
+                      icon: HelpCircle,
+                      onClick: openFaq,
+                    },
+                  ] as const
+                ).map((item) => {
+                  const Icon = item.icon;
+                  const active = activeNav === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={item.onClick}
+                      className={cn(
+                        "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                        active
+                          ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                          : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                      )}
+                    >
+                      <Icon
+                        className={cn(
+                          "h-4 w-4",
+                          active ? "text-[#d6adf2]" : "",
+                        )}
+                      />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="border-t border-white/[0.08] pt-4 text-xs space-y-1.5">
@@ -997,11 +1021,8 @@ export function ConsoleApp() {
               </div>
             </aside>
 
-            <section
-              ref={workspaceScrollRef}
-              className="space-y-6 bg-[#171717] p-4 sm:p-6 min-h-[600px] lg:min-h-0 lg:h-[780px] lg:overflow-y-auto"
-            >
-              <div className="flex flex-wrap items-center gap-2 lg:hidden">
+            <section className="space-y-6 bg-[#171717] p-4 sm:p-6 min-h-[560px]">
+              <div className="flex flex-wrap items-center gap-1.5 lg:hidden">
                 {(
                   [
                     { id: "console", label: "Console", onClick: openConsole },
@@ -1015,6 +1036,13 @@ export function ConsoleApp() {
                       label: "Receipts",
                       onClick: openReceipts,
                     },
+                    {
+                      id: "guardrails",
+                      label: "Guardrails",
+                      onClick: openGuardrails,
+                    },
+                    { id: "pricing", label: "Pricing", onClick: openPricing },
+                    { id: "faq", label: "FAQ", onClick: openFaq },
                   ] as const
                 ).map((item) => (
                   <button
@@ -1022,7 +1050,7 @@ export function ConsoleApp() {
                     type="button"
                     onClick={item.onClick}
                     className={cn(
-                      "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                      "rounded-full border px-3 py-1 text-xs font-medium transition-colors cursor-pointer",
                       activeNav === item.id
                         ? "border-[#d6adf2]/40 bg-[#d6adf2]/15 text-[#e4c6f8]"
                         : "border-white/[0.08] bg-[#141414] text-[#979797] hover:text-white",
@@ -1043,17 +1071,32 @@ export function ConsoleApp() {
                       ? "Policy registry & guardrails"
                       : activeNav === "receipts"
                         ? "Devnet Memo receipts & audit history"
-                        : "Feed overview"}
+                        : activeNav === "guardrails"
+                          ? "Deterministic policy guardrails"
+                          : activeNav === "pricing"
+                            ? "API access & metered pricing"
+                            : activeNav === "faq"
+                              ? "Frequently asked questions"
+                              : "Feed overview"}
                   </h2>
                   <p className="mt-1 text-xs text-[#979797]">
                     {activeNav === "policies"
                       ? "Inspect signed policy thresholds, approved Solana pools, and publish new policy versions."
                       : activeNav === "receipts"
                         ? "Verify Solana Devnet Memo transaction proofs and append-only decision history."
-                        : "Revisions come from the product API. An unavailable feed is shown as unavailable, never as a stale live price."}
+                        : activeNav === "guardrails"
+                          ? "How exact-mint checks, N-pool corroboration, and fail-closed hysteresis protect consumers."
+                          : activeNav === "pricing"
+                            ? "Start free via Ed25519 SIWS or scale throughput with Mainnet SPL USDC."
+                            : activeNav === "faq"
+                              ? "Common questions from judges, protocol integrators, and API consumers."
+                              : "Revisions come from the product API. An unavailable feed is shown as unavailable, never as a stale live price."}
                   </p>
                 </div>
-                {selectedPolicy ? (
+                {selectedPolicy &&
+                (activeNav === "console" ||
+                  activeNav === "policies" ||
+                  activeNav === "receipts") ? (
                   <Button type="button" onClick={() => setDrawer(true)}>
                     <GitBranch className="h-4 w-4" />
                     View latest lineage ↗
@@ -1085,7 +1128,13 @@ export function ConsoleApp() {
                 </State>
               ) : null}
 
-              {loading && policies.length === 0 ? (
+              {activeNav === "guardrails" ? (
+                <GuardrailsWorkspaceView onOpenConsole={openConsole} />
+              ) : activeNav === "pricing" ? (
+                <PricingWorkspaceView />
+              ) : activeNav === "faq" ? (
+                <FaqWorkspaceView />
+              ) : loading && policies.length === 0 ? (
                 <State kind="loading">Loading policies from /policies…</State>
               ) : error && policies.length === 0 ? (
                 <State
@@ -1438,9 +1487,11 @@ export function ConsoleApp() {
         </div>
       </main>
 
-      <GuardrailsSection />
-      <PricingSection />
-      <FaqAndFooter liveCount={liveCount} totalCount={policies.length} />
+      <SiteFooter
+        liveCount={liveCount}
+        totalCount={policies.length}
+        onNavigate={handleHeaderNavigate}
+      />
 
       {drawer && selectedPolicy ? (
         <LineageDrawer
