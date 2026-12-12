@@ -798,19 +798,15 @@ export function ConsoleApp() {
   const openConsole = () => {
     setTab("overview");
     setActiveNav("console");
-    scrollToSection("console");
   };
 
   const openPolicies = () => {
-    setTab("overview");
     setActiveNav("policies");
-    scrollToSection("policy-registry");
   };
 
   const openReceipts = () => {
     setTab("receipt");
     setActiveNav("receipts");
-    scrollToSection("policy-detail");
   };
 
   const liveCount = policies.filter(
@@ -989,17 +985,56 @@ export function ConsoleApp() {
             </aside>
 
             <section className="space-y-6 bg-[#171717] p-4 sm:p-6">
+              <div className="flex flex-wrap items-center gap-2 lg:hidden">
+                {(
+                  [
+                    { id: "console", label: "Console", onClick: openConsole },
+                    {
+                      id: "policies",
+                      label: "Policies",
+                      onClick: openPolicies,
+                    },
+                    {
+                      id: "receipts",
+                      label: "Receipts",
+                      onClick: openReceipts,
+                    },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={item.onClick}
+                    className={cn(
+                      "rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                      activeNav === item.id
+                        ? "border-[#d6adf2]/40 bg-[#d6adf2]/15 text-[#e4c6f8]"
+                        : "border-white/[0.08] bg-[#141414] text-[#979797] hover:text-white",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
                     Operator console / {API_BASE_DESCRIPTION}
                   </div>
                   <h2 className="mt-1 text-2xl font-semibold tracking-tight text-white">
-                    Feed overview
+                    {activeNav === "policies"
+                      ? "Policy registry & guardrails"
+                      : activeNav === "receipts"
+                        ? "Devnet Memo receipts & audit history"
+                        : "Feed overview"}
                   </h2>
                   <p className="mt-1 text-xs text-[#979797]">
-                    Revisions come from the product API. An unavailable feed is
-                    shown as unavailable, never as a stale live price.
+                    {activeNav === "policies"
+                      ? "Inspect signed policy thresholds, approved Solana pools, and publish new policy versions."
+                      : activeNav === "receipts"
+                        ? "Verify Solana Devnet Memo transaction proofs and append-only decision history."
+                        : "Revisions come from the product API. An unavailable feed is shown as unavailable, never as a stale live price."}
                   </p>
                 </div>
                 {selectedPolicy ? (
@@ -1073,52 +1108,90 @@ export function ConsoleApp() {
                 </div>
               ) : (
                 <>
-                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-                    <Metric
-                      label="Policies watched"
-                      value={policies.length}
-                      detail="Returned by /policies"
-                    />
-                    <Metric
-                      label="Feeds live"
-                      value={
-                        <>
-                          {liveCount}
-                          <em className="not-italic text-sm font-normal text-[#979797]">
-                            {" "}
-                            / {policies.length}
-                          </em>
-                        </>
-                      }
-                      detail="Current approved state"
-                    />
-                    <Metric
-                      label="Needs attention"
-                      value={attentionCount}
-                      detail="Unavailable or endpoint error"
-                    />
-                    <Metric
-                      label="Selected revision"
-                      value={
-                        sharedRevision ? `#${sharedRevision.revision}` : "—"
-                      }
-                      detail={
-                        sharedRevision
-                          ? formatTimestamp(sharedRevision.timestamp)
-                          : "Awaiting feed revision"
-                      }
-                    />
-                  </div>
+                  {activeNav === "console" ? (
+                    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                      <Metric
+                        label="Policies watched"
+                        value={policies.length}
+                        detail="Returned by /policies"
+                      />
+                      <Metric
+                        label="Feeds live"
+                        value={
+                          <>
+                            {liveCount}
+                            <em className="not-italic text-sm font-normal text-[#979797]">
+                              {" "}
+                              / {policies.length}
+                            </em>
+                          </>
+                        }
+                        detail="Current approved state"
+                      />
+                      <Metric
+                        label="Needs attention"
+                        value={attentionCount}
+                        detail="Unavailable or endpoint error"
+                      />
+                      <Metric
+                        label="Selected revision"
+                        value={
+                          sharedRevision ? `#${sharedRevision.revision}` : "—"
+                        }
+                        detail={
+                          sharedRevision
+                            ? formatTimestamp(sharedRevision.timestamp)
+                            : "Awaiting feed revision"
+                        }
+                      />
+                    </div>
+                  ) : null}
 
-                  <div id="policy-registry" className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
-                          Policy registry
-                        </div>
-                        <h3 className="text-lg font-semibold text-white">
-                          Signed policies
-                        </h3>
+                  {activeNav !== "policies" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/[0.08] bg-[#141414] p-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {policies.map((policy) => {
+                          const entry = entries[policy.id];
+                          const state = feedViewState(entry);
+                          const selected = policy.id === selectedId;
+                          return (
+                            <button
+                              key={policy.id}
+                              type="button"
+                              data-testid="policy-row"
+                              aria-label={`${policy.name} ${policy.id}`}
+                              aria-pressed={selected}
+                              onClick={() => {
+                                userSelectedRef.current = true;
+                                setSelectedId(policy.id);
+                              }}
+                              className={cn(
+                                "inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                                selected
+                                  ? "border-[#d6adf2]/45 bg-[#2a2a2a] text-white"
+                                  : "border-white/[0.08] bg-[#1b1b1b] text-[#979797] hover:border-white/20 hover:text-white",
+                              )}
+                            >
+                              <span
+                                className={cn(
+                                  "h-1.5 w-1.5 rounded-full",
+                                  state === "live"
+                                    ? "bg-[#31cf76]"
+                                    : state === "error"
+                                      ? "bg-[#fd2f3b]"
+                                      : "bg-[#ff9412]",
+                                )}
+                              />
+                              <span>{policy.name}</span>
+                              {entry?.revision?.priceUsd != null &&
+                              state === "live" ? (
+                                <span className="font-mono text-[#dcdcdc] tabular-nums">
+                                  {usd(entry.revision.priceUsd)}
+                                </span>
+                              ) : null}
+                            </button>
+                          );
+                        })}
                       </div>
                       <Button
                         type="button"
@@ -1129,35 +1202,85 @@ export function ConsoleApp() {
                         <Plus className="h-3.5 w-3.5" /> New policy
                       </Button>
                     </div>
+                  ) : null}
 
-                    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
-                      <div className="hidden sm:grid grid-cols-[1.5fr_0.8fr_1fr_0.55fr_1.3fr_24px] border-b border-white/[0.08] px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6a6a6a]">
-                        <span>Policy</span>
-                        <span>State</span>
-                        <span>Pool</span>
-                        <span>Revision</span>
-                        <span>Last decision</span>
-                        <span />
+                  {activeNav === "policies" ? (
+                    <div id="policy-registry" className="space-y-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+                            Policy registry
+                          </div>
+                          <h3 className="text-lg font-semibold text-white">
+                            Signed policies
+                          </h3>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setEditor({ mode: "create" })}
+                        >
+                          <Plus className="h-3.5 w-3.5" /> New policy
+                        </Button>
                       </div>
-                      <div className="divide-y divide-white/[0.06]">
-                        {policies.map((policy) => (
-                          <PolicyRow
-                            key={policy.id}
-                            entry={entries[policy.id]}
-                            selected={policy.id === selectedId}
-                            onSelect={() => {
-                              userSelectedRef.current = true;
-                              setSelectedId(policy.id);
-                              setTab("overview");
-                              setActiveNav("console");
-                            }}
-                          />
-                        ))}
+
+                      <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
+                        <div className="hidden sm:grid grid-cols-[1.5fr_0.8fr_1fr_0.55fr_1.3fr_24px] border-b border-white/[0.08] px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6a6a6a]">
+                          <span>Policy</span>
+                          <span>State</span>
+                          <span>Pool</span>
+                          <span>Revision</span>
+                          <span>Last decision</span>
+                          <span />
+                        </div>
+                        <div className="divide-y divide-white/[0.06]">
+                          {policies.map((policy) => (
+                            <PolicyRow
+                              key={policy.id}
+                              entry={entries[policy.id]}
+                              selected={policy.id === selectedId}
+                              onSelect={() => {
+                                userSelectedRef.current = true;
+                                setSelectedId(policy.id);
+                              }}
+                            />
+                          ))}
+                        </div>
                       </div>
+
+                      {selectedPolicy ? (
+                        <PolicyControls
+                          policy={selectedPolicy}
+                          onEdit={() =>
+                            setEditor({
+                              mode: "edit",
+                              policy: selectedPolicy,
+                            })
+                          }
+                        />
+                      ) : null}
                     </div>
-                  </div>
-
-                  {selectedPolicy && selectedEntry ? (
+                  ) : activeNav === "receipts" ? (
+                    selectedPolicy && selectedEntry ? (
+                      <section
+                        id="policy-detail"
+                        data-testid="policy-detail"
+                        className="space-y-5"
+                      >
+                        <ReceiptPanel policy={selectedPolicy} />
+                        <DecisionHistory
+                          entry={selectedEntry}
+                          onRetry={retrySelected}
+                        />
+                      </section>
+                    ) : (
+                      <State kind="empty">
+                        Select a policy to inspect its receipt and audit
+                        history.
+                      </State>
+                    )
+                  ) : selectedPolicy && selectedEntry ? (
                     <section
                       id="policy-detail"
                       data-testid="policy-detail"
@@ -1204,13 +1327,7 @@ export function ConsoleApp() {
 
                       <Tabs
                         value={tab}
-                        onValueChange={(value) => {
-                          const next = value as Tab;
-                          setTab(next);
-                          setActiveNav(
-                            next === "receipt" ? "receipts" : "console",
-                          );
-                        }}
+                        onValueChange={(value) => setTab(value as Tab)}
                       >
                         <TabsList aria-label="Policy detail views">
                           <TabsTrigger value="overview">Overview</TabsTrigger>
@@ -1226,25 +1343,9 @@ export function ConsoleApp() {
                         </TabsList>
 
                         <TabsContent value="overview" className="space-y-5">
-                          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-                            <FeedPanel
-                              entry={selectedEntry}
-                              revision={sharedRevision}
-                              onRetry={retrySelected}
-                            />
-                            <PolicyControls
-                              policy={selectedPolicy}
-                              onEdit={() =>
-                                setEditor({
-                                  mode: "edit",
-                                  policy: selectedPolicy,
-                                })
-                              }
-                            />
-                          </div>
-
-                          <DecisionHistory
+                          <FeedPanel
                             entry={selectedEntry}
+                            revision={sharedRevision}
                             onRetry={retrySelected}
                           />
 

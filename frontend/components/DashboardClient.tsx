@@ -458,10 +458,9 @@ export function DashboardClient() {
                 </h2>
               </div>
               <p className="text-sm text-[#979797]">
-                Supports Wallet Standard Solana wallets installed in your
-                browser (such as Solflare, Phantom, Backpack, or MetaMask Snap).
-                Sign a single-use Ed25519 SIWS message — zero gas fee, zero
-                email, and zero passwords.
+                {wallets.length > 0
+                  ? `Detected wallet(s) in this browser: ${wallets.map((w) => w.name).join(", ")}. Connect and sign a single-use Ed25519 SIWS message — zero gas fee, zero email, and zero passwords.`
+                  : "Sign a single-use Ed25519 SIWS message with any installed Wallet Standard Solana browser extension — zero gas fee, zero email, and zero passwords."}
               </p>
 
               {wallets.length > 0 ? (
@@ -485,25 +484,9 @@ export function DashboardClient() {
                 </div>
               ) : (
                 <State kind="unavailable">
-                  No browser Solana wallet detected yet. Install{" "}
-                  <a
-                    href="https://solflare.com/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline text-white"
-                  >
-                    Solflare
-                  </a>{" "}
-                  or{" "}
-                  <a
-                    href="https://phantom.app/"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="underline text-white"
-                  >
-                    Phantom
-                  </a>{" "}
-                  then refresh to sign in.
+                  No browser Solana wallet detected yet. Enable any Wallet
+                  Standard Solana extension in your browser and refresh to sign
+                  in.
                 </State>
               )}
             </Card>
