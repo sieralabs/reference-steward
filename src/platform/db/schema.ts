@@ -137,6 +137,69 @@ ALTER TABLE outbox ADD COLUMN rejection_reason TEXT;
 CREATE INDEX IF NOT EXISTS outbox_pending ON outbox(applied_at, rejected_at);
 `,
   },
+  {
+    version: 5,
+    sql: `
+CREATE TABLE IF NOT EXISTS billing_accounts(
+  wallet TEXT PRIMARY KEY,
+  tier TEXT NOT NULL DEFAULT 'sandbox',
+  tier_expires_at TEXT,
+  trial_used_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS billing_challenges(
+  nonce TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  message TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+CREATE TABLE IF NOT EXISTS billing_sessions(
+  token_hash TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY(wallet) REFERENCES billing_accounts(wallet) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS billing_api_keys(
+  id TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  key_hash TEXT NOT NULL UNIQUE,
+  key_prefix TEXT NOT NULL,
+  label TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  revoked_at TEXT,
+  FOREIGN KEY(wallet) REFERENCES billing_accounts(wallet) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS billing_keys_wallet ON billing_api_keys(wallet, revoked_at);
+CREATE TABLE IF NOT EXISTS billing_usage(
+  key_id TEXT NOT NULL,
+  period_ym TEXT NOT NULL,
+  requests INTEGER NOT NULL DEFAULT 0,
+  last_endpoint TEXT,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(key_id, period_ym),
+  FOREIGN KEY(key_id) REFERENCES billing_api_keys(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS billing_orders(
+  order_id TEXT PRIMARY KEY,
+  wallet TEXT NOT NULL,
+  tier TEXT NOT NULL,
+  amount_usdc INTEGER NOT NULL,
+  treasury_wallet TEXT NOT NULL,
+  usdc_mint TEXT NOT NULL,
+  status TEXT NOT NULL,
+  tx_signature TEXT,
+  created_at TEXT NOT NULL,
+  settled_at TEXT,
+  FOREIGN KEY(wallet) REFERENCES billing_accounts(wallet) ON DELETE CASCADE
+);
+CREATE UNIQUE INDEX IF NOT EXISTS billing_orders_tx_unique
+  ON billing_orders(tx_signature)
+  WHERE tx_signature IS NOT NULL;
+`,
+  },
 ];
 
 /**
