@@ -1,10 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Play } from "lucide-react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { formatTimestamp } from "../lib/format";
 import { ErrorNote, State } from "./ui";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 
 function draftFromPolicy(policy: Policy): string {
   return JSON.stringify(
@@ -37,8 +41,7 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
     setDraftError(null);
     setResult(null);
     setResultError(null);
-    // Only switching policies should discard an operator's draft. Registry
-    // refreshes replace the policy object even when its identity is unchanged.
+    // Only switching policies should discard an operator's draft.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [policy.id]);
 
@@ -94,52 +97,67 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
   };
 
   return (
-    <div className="simulator panel">
-      <div className="panel-title">
-        Dry-run policy simulator{" "}
-        <span className="dry-run">Does not touch live feed</span>
+    <Card className="p-5 bg-[#1b1b1b] space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+        <span className="text-sm font-semibold text-white">
+          Dry-run policy simulator
+        </span>
+        <Badge variant="lavender">Does not touch live feed</Badge>
       </div>
-      <p className="panel-intro">
+
+      <p className="text-xs leading-relaxed text-[#979797]">
         This form sends an operator-supplied observation to{" "}
-        <code>/policies/{policy.id}/simulate</code>. The backend policy engine
-        remains authoritative. A hold or refusal is a valid result; no decision
-        is invented in the browser.
+        <code className="font-mono text-[#dcdcdc]">
+          /policies/{policy.id}/simulate
+        </code>
+        . The backend policy engine remains authoritative. A hold or refusal is
+        a valid result; no decision is invented in the browser.
       </p>
 
-      <label htmlFor="simulation-observation">Observation JSON</label>
-      <textarea
-        id="simulation-observation"
-        className="json-input"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        spellCheck={false}
-        rows={18}
-      />
+      <div className="space-y-1.5">
+        <label
+          htmlFor="simulation-observation"
+          className="block text-xs font-medium text-[#dcdcdc]"
+        >
+          Observation JSON
+        </label>
+        <textarea
+          id="simulation-observation"
+          className="w-full rounded-2xl border border-white/[0.12] bg-[#141414] p-3.5 font-mono text-xs text-[#dcdcdc] focus:outline-none focus:ring-2 focus:ring-[#007cf7]"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          spellCheck={false}
+          rows={15}
+        />
+      </div>
+
       {draftError ? (
-        <p className="field-error" role="alert">
+        <p className="text-xs text-[#ff8b92]" role="alert">
           {draftError}
         </p>
       ) : null}
 
-      <div className="button-row">
-        <button type="button" className="outline-button" onClick={reset}>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <Button type="button" variant="outline" size="sm" onClick={reset}>
           Reset from policy
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="outline-button"
+          variant="outline"
+          size="sm"
           onClick={useCurrentTime}
         >
           Set current timestamp
-        </button>
-        <button
+        </Button>
+        <Button
           type="button"
-          className="primary-button"
+          size="sm"
           onClick={() => void run()}
           disabled={loading}
         >
+          <Play className="h-3.5 w-3.5" />
           {loading ? "Running…" : "Run dry run"}
-        </button>
+        </Button>
       </div>
 
       {loading ? (
@@ -148,44 +166,60 @@ export function SimulatorPanel({ policy }: { policy: Policy }) {
 
       {resultError ? (
         <div
-          className="simulation-result result-error"
+          className="space-y-2 rounded-2xl border border-[#fd2f3b]/30 bg-[#fd2f3b]/10 p-4"
           data-testid="simulator-result"
           data-state="error"
         >
-          <span className="action action-rollback">error</span>
+          <Badge variant="error">error</Badge>
           <ErrorNote error={resultError} onRetry={() => void run()} />
-          <small>No simulation decision was produced.</small>
+          <small className="block text-xs text-[#979797]">
+            No simulation decision was produced.
+          </small>
         </div>
       ) : null}
 
       {result ? (
         <div
-          className={`simulation-result result-${result.action}`}
+          className="space-y-1.5 rounded-2xl border border-white/[0.1] bg-[#141414] p-4"
           data-testid="simulator-result"
           data-state="decision"
         >
-          <span className={`action action-${result.action}`}>
-            {result.action}
-          </span>
-          <b>{result.reason}</b>
-          <small>
+          <div className="flex items-center gap-2">
+            <Badge
+              variant={
+                result.action === "restore" ||
+                result.action === "publish" ||
+                result.action === "switch"
+                  ? "live"
+                  : result.action === "rollback"
+                    ? "error"
+                    : "unavailable"
+              }
+            >
+              {result.action}
+            </Badge>
+            <b className="text-sm text-white break">{result.reason}</b>
+          </div>
+          <small className="block font-mono text-xs text-[#979797] break">
             Decision {result.id} · {formatTimestamp(result.timestamp)}
           </small>
-          <small>
+          <small className="block text-xs text-[#979797] break">
             Evidence pointers:{" "}
             {result.evidencePointers.join(", ") || "none returned"}
           </small>
           {result.activePoolAddress ? (
-            <small>Active pool: {result.activePoolAddress}</small>
+            <small className="block font-mono text-xs text-[#d6adf2] break">
+              Active pool: {result.activePoolAddress}
+            </small>
           ) : null}
         </div>
       ) : null}
 
       {!result && !resultError && !loading ? (
-        <p className="field-note">
+        <p className="text-xs text-[#6a6a6a]">
           No simulation has run for this observation draft.
         </p>
       ) : null}
-    </div>
+    </Card>
   );
 }

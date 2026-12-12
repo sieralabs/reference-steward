@@ -1,22 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Clock3, ExternalLink, ShieldAlert } from "lucide-react";
 import type { ApiError, Lineage, Policy, Receipt } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { formatTimestamp, isAbsoluteHttpUrl, short } from "../lib/format";
 import { Attribution, ErrorNote, State } from "./ui";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
 
 function memoCopy(status: Receipt["memoStatus"]): {
   title: string;
   detail: string;
-  symbol: string;
 } {
   if (status === "verified") {
     return {
       title: "Memo verified",
       detail:
         "The receipt API reports a verified Solana Memo anchor for this evidence hash.",
-      symbol: "✓",
     };
   }
   if (status === "not-verified") {
@@ -24,14 +26,12 @@ function memoCopy(status: Receipt["memoStatus"]): {
       title: "Memo not verified",
       detail:
         "The receipt API reports that verification did not pass. Do not treat this evidence as anchored.",
-      symbol: "!",
     };
   }
   return {
     title: "Verification pending",
     detail:
       "The receipt exists, but the Memo transaction has not been verified yet. This is not a confirmation.",
-    symbol: "…",
   };
 }
 
@@ -75,144 +75,182 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
   const copy = receipt ? memoCopy(receipt.memoStatus) : null;
 
   return (
-    <div className="receipt-view panel" data-testid="receipt-view">
-      <div className="panel-title">
-        Receipt verification
+    <Card className="p-5 bg-[#1b1b1b]" data-testid="receipt-view">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.06]">
+        <span className="text-sm font-semibold text-white">
+          Receipt verification
+        </span>
         {receipt ? (
-          <span className={`memo memo-${receipt.memoStatus}`}>
+          <Badge
+            variant={
+              receipt.memoStatus === "verified"
+                ? "live"
+                : receipt.memoStatus === "not-verified"
+                  ? "error"
+                  : "unavailable"
+            }
+          >
             {receipt.memoStatus}
-          </span>
+          </Badge>
         ) : null}
       </div>
 
-      {loading ? (
-        <State kind="loading">Loading lineage and receipt data…</State>
-      ) : error ? (
-        <State
-          kind="error"
-          action={
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => void load()}
-            >
-              Retry
-            </button>
-          }
-        >
-          {error.message}
-        </State>
-      ) : receipt && copy ? (
-        <>
-          <div className={`receipt-hero receipt-${receipt.memoStatus}`}>
-            <div className="checkmark">{copy.symbol}</div>
-            <div>
-              <h2>{copy.title}</h2>
-              <p>{copy.detail}</p>
-            </div>
-          </div>
-          {detailError ? (
-            <ErrorNote error={detailError} onRetry={() => void load()} />
-          ) : null}
-          <dl className="spec-list">
-            <dt>Receipt</dt>
-            <dd>
-              <code>{receipt.id}</code>
-            </dd>
-            <dt>Policy</dt>
-            <dd>
-              <code>{receipt.policyId ?? policy.id}</code>
-            </dd>
-            <dt>Decision</dt>
-            <dd>
-              <code>{receipt.decisionId ?? "not published"}</code>
-            </dd>
-            <dt>Bundle</dt>
-            <dd>
-              <code>{receipt.bundleId ?? "not published"}</code>
-            </dd>
-            <dt>Evidence hash</dt>
-            <dd>
-              <code className="break">{receipt.evidenceHash}</code>
-            </dd>
-            <dt>Memo signature</dt>
-            <dd>
-              <code className="break">
-                {receipt.memoSignature ?? "not submitted"}
-              </code>
-            </dd>
-            <dt>Memo status</dt>
-            <dd>
-              <span className={`memo memo-${receipt.memoStatus}`}>
-                {receipt.memoStatus}
-              </span>
-            </dd>
-            <dt>Created</dt>
-            <dd>{formatTimestamp(receipt.createdAt)}</dd>
-            <dt>Verification</dt>
-            <dd>
-              {isAbsoluteHttpUrl(receipt.explorerUrl) ? (
-                <a href={receipt.explorerUrl} target="_blank" rel="noreferrer">
-                  Open Solana Explorer ↗
-                </a>
-              ) : (
-                "No explorer URL published by the receipt API."
-              )}
-            </dd>
-          </dl>
-          {lineage ? (
-            <p className="field-note">
-              Lineage revision #{lineage.revision.revision} · evidence{" "}
-              <code title={lineage.revision.evidenceHash}>
-                {short(lineage.revision.evidenceHash)}
-              </code>
-            </p>
-          ) : null}
-          <Attribution note="Receipt evidence may contain CoinGecko observation data." />
-        </>
-      ) : lineage ? (
-        <>
-          <State kind="empty">
-            No receipt is recorded for revision #{lineage.revision.revision}.
-            Memo anchoring is pending, not requested, or not exposed by the API.
-          </State>
-          <dl className="spec-list">
-            <dt>Revision</dt>
-            <dd>#{lineage.revision.revision}</dd>
-            <dt>Evidence hash</dt>
-            <dd>
-              <code className="break">{lineage.revision.evidenceHash}</code>
-            </dd>
-            <dt>Decision</dt>
-            <dd>
-              <code>{lineage.revision.decisionId ?? "not published"}</code>
-            </dd>
-          </dl>
-          <button
-            type="button"
-            className="outline-button"
-            onClick={() => void load()}
+      <div className="mt-4 space-y-4">
+        {loading ? (
+          <State kind="loading">Loading lineage and receipt data…</State>
+        ) : error ? (
+          <State
+            kind="error"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void load()}
+              >
+                Retry
+              </Button>
+            }
           >
-            Refresh receipt data
-          </button>
-          <Attribution note="No receipt is fabricated when the API has not returned one." />
-        </>
-      ) : (
-        <State
-          kind="empty"
-          action={
-            <button
+            {error.message}
+          </State>
+        ) : receipt && copy ? (
+          <>
+            <div className="flex items-start gap-3.5 rounded-2xl border border-white/[0.08] bg-[#141414] p-4">
+              <div className="mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[#212121] border border-white/[0.08]">
+                {receipt.memoStatus === "verified" ? (
+                  <CheckCircle2 className="h-5 w-5 text-[#31cf76]" />
+                ) : receipt.memoStatus === "not-verified" ? (
+                  <ShieldAlert className="h-5 w-5 text-[#ff6069]" />
+                ) : (
+                  <Clock3 className="h-5 w-5 text-[#ffb457]" />
+                )}
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-white">
+                  {copy.title}
+                </h2>
+                <p className="mt-1 text-xs leading-relaxed text-[#979797]">
+                  {copy.detail}
+                </p>
+              </div>
+            </div>
+
+            {detailError ? (
+              <ErrorNote error={detailError} onRetry={() => void load()} />
+            ) : null}
+
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[150px_1fr]">
+              <dt className="text-[#979797]">Receipt</dt>
+              <dd className="break font-mono text-[#dcdcdc]">{receipt.id}</dd>
+              <dt className="text-[#979797]">Policy</dt>
+              <dd className="font-mono text-[#dcdcdc]">
+                {receipt.policyId ?? policy.id}
+              </dd>
+              <dt className="text-[#979797]">Decision</dt>
+              <dd className="break font-mono text-[#dcdcdc]">
+                {receipt.decisionId ?? "not published"}
+              </dd>
+              <dt className="text-[#979797]">Bundle</dt>
+              <dd className="break font-mono text-[#dcdcdc]">
+                {receipt.bundleId ?? "not published"}
+              </dd>
+              <dt className="text-[#979797]">Evidence hash</dt>
+              <dd className="break font-mono text-[#d6adf2]">
+                {receipt.evidenceHash}
+              </dd>
+              <dt className="text-[#979797]">Memo signature</dt>
+              <dd className="break font-mono text-[#dcdcdc]">
+                {receipt.memoSignature ?? "not submitted"}
+              </dd>
+              <dt className="text-[#979797]">Memo status</dt>
+              <dd className="font-mono text-white">{receipt.memoStatus}</dd>
+              <dt className="text-[#979797]">Created</dt>
+              <dd className="text-[#dcdcdc]">
+                {formatTimestamp(receipt.createdAt)}
+              </dd>
+              <dt className="text-[#979797]">Verification</dt>
+              <dd>
+                {isAbsoluteHttpUrl(receipt.explorerUrl) ? (
+                  <a
+                    href={receipt.explorerUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 text-[#74b9ff] hover:underline"
+                  >
+                    Open Solana Explorer{" "}
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <span className="text-[#979797]">
+                    No explorer URL published by the receipt API.
+                  </span>
+                )}
+              </dd>
+            </dl>
+
+            {lineage ? (
+              <p className="text-xs text-[#979797]">
+                Lineage revision #{lineage.revision.revision} · evidence{" "}
+                <code
+                  title={lineage.revision.evidenceHash}
+                  className="font-mono text-[#dcdcdc]"
+                >
+                  {short(lineage.revision.evidenceHash)}
+                </code>
+              </p>
+            ) : null}
+            <Attribution note="Receipt evidence may contain CoinGecko observation data." />
+          </>
+        ) : lineage ? (
+          <>
+            <State kind="empty">
+              No receipt is recorded for revision #{lineage.revision.revision}.
+              Memo anchoring is pending, not requested, or not exposed by the
+              API.
+            </State>
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[150px_1fr]">
+              <dt className="text-[#979797]">Revision</dt>
+              <dd className="font-mono text-white">
+                #{lineage.revision.revision}
+              </dd>
+              <dt className="text-[#979797]">Evidence hash</dt>
+              <dd className="break font-mono text-[#d6adf2]">
+                {lineage.revision.evidenceHash}
+              </dd>
+              <dt className="text-[#979797]">Decision</dt>
+              <dd className="break font-mono text-[#dcdcdc]">
+                {lineage.revision.decisionId ?? "not published"}
+              </dd>
+            </dl>
+            <Button
               type="button"
-              className="text-button"
+              variant="outline"
+              size="sm"
               onClick={() => void load()}
             >
-              Retry
-            </button>
-          }
-        >
-          No lineage or receipt data was returned for this policy.
-        </State>
-      )}
-    </div>
+              Refresh receipt data
+            </Button>
+            <Attribution note="No receipt is fabricated when the API has not returned one." />
+          </>
+        ) : (
+          <State
+            kind="empty"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void load()}
+              >
+                Retry
+              </Button>
+            }
+          >
+            No lineage or receipt data was returned for this policy.
+          </State>
+        )}
+      </div>
+    </Card>
   );
 }

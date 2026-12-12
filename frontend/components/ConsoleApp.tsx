@@ -1,6 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ChevronRight,
+  GitBranch,
+  Layers,
+  Plus,
+  RefreshCw,
+  Shield,
+  SlidersHorizontal,
+} from "lucide-react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
 import { API_BASE_DESCRIPTION, feedClient } from "../lib/feed-client";
 import { formatTimestamp, short, usd } from "../lib/format";
@@ -11,13 +20,25 @@ import {
   usePolicyRegistry,
   type PolicyEntry,
 } from "../lib/use-policy-registry";
+import { cn } from "../lib/utils";
 import { EmbedCard } from "./EmbedCard";
+import {
+  FaqAndFooter,
+  GuardrailsSection,
+  HeroSection,
+  LandingHeader,
+  PricingSection,
+} from "./LandingSections";
 import { LineageDrawer } from "./LineageDrawer";
 import { PolicyEditor } from "./PolicyEditor";
 import { ReceiptPanel } from "./ReceiptPanel";
 import { SharedRevision } from "./SharedRevision";
 import { SimulatorPanel } from "./SimulatorPanel";
 import { Attribution, CopyButton, ErrorNote, State, StatusBadge } from "./ui";
+import { Badge } from "./ui/badge";
+import { Button } from "./ui/button";
+import { Card } from "./ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { WalletCard } from "./WalletCard";
 
 type Tab = "overview" | "simulator" | "receipt";
@@ -27,7 +48,7 @@ type SseState = {
   message: string | null;
 };
 
-function scrollTo(id: string) {
+function scrollToSection(id: string) {
   document
     .getElementById(id)
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -43,10 +64,16 @@ function Metric({
   detail: React.ReactNode;
 }) {
   return (
-    <div className="metric">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      <small>{detail}</small>
+    <div className="rounded-2xl border border-white/[0.08] bg-[#212121] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
+      <span className="block text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
+        {label}
+      </span>
+      <strong className="mt-1.5 block text-2xl font-semibold tracking-tight text-white tabular-nums">
+        {value}
+      </strong>
+      <small className="mt-1 block truncate text-xs text-[#979797]">
+        {detail}
+      </small>
     </div>
   );
 }
@@ -65,15 +92,25 @@ function PolicyRow({
   return (
     <button
       type="button"
-      className={`policy-row ${selected ? "selected" : ""}`}
+      className={cn(
+        "grid w-full grid-cols-1 gap-2 px-4 py-3.5 text-left transition-colors cursor-pointer sm:grid-cols-[1.5fr_0.8fr_1fr_0.55fr_1.3fr_24px] sm:items-center",
+        selected
+          ? "bg-[#2a2a2a] shadow-[inset_2px_0_0_#d6adf2]"
+          : "bg-transparent hover:bg-white/[0.03]",
+      )}
       data-testid="policy-row"
       aria-label={`${entry.policy.name} ${entry.policy.id}`}
       aria-pressed={selected}
       onClick={onSelect}
     >
-      <span>
-        <b>{entry.policy.name}</b>
-        <small title={`${entry.policy.baseMint} / ${entry.policy.quoteMint}`}>
+      <span className="min-w-0">
+        <b className="block truncate text-sm font-semibold text-white">
+          {entry.policy.name}
+        </b>
+        <small
+          className="block truncate font-mono text-[11px] text-[#979797]"
+          title={`${entry.policy.baseMint} / ${entry.policy.quoteMint}`}
+        >
           {short(entry.policy.baseMint, 10)} /{" "}
           {short(entry.policy.quoteMint, 10)}
         </small>
@@ -81,16 +118,23 @@ function PolicyRow({
       <span>
         <StatusBadge state={state} />
       </span>
-      <span>
-        <code title={entry.revision?.activePoolAddress ?? undefined}>
+      <span className="hidden sm:block truncate">
+        <code
+          title={entry.revision?.activePoolAddress ?? undefined}
+          className="font-mono text-xs text-[#dcdcdc]"
+        >
           {short(entry.revision?.activePoolAddress, 10)}
         </code>
       </span>
-      <span>#{entry.revision?.revision ?? "—"}</span>
-      <span>
-        {decision?.action ??
-          (entry.revision?.decisionId ? "decision pending" : "—")}
-        <small>
+      <span className="font-mono text-xs font-semibold text-white tabular-nums">
+        #{entry.revision?.revision ?? "—"}
+      </span>
+      <span className="min-w-0 text-xs text-[#dcdcdc]">
+        <span className="capitalize">
+          {decision?.action ??
+            (entry.revision?.decisionId ? "decision pending" : "—")}
+        </span>
+        <small className="block truncate text-[11px] text-[#979797]">
           {decision
             ? formatTimestamp(decision.timestamp)
             : entry.historyError
@@ -100,7 +144,7 @@ function PolicyRow({
                 : ""}
         </small>
       </span>
-      <span className="chevron">›</span>
+      <ChevronRight className="hidden h-4 w-4 text-[#6a6a6a] sm:block" />
     </button>
   );
 }
@@ -113,35 +157,60 @@ function DecisionHistory({
   onRetry: () => void;
 }) {
   return (
-    <div className="panel history-panel">
-      <div className="panel-title">
-        Append-only decision history{" "}
-        <span className="muted">{entry.decisions.length} events</span>
+    <Card className="p-5 bg-[#1b1b1b]">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+        <span className="text-sm font-semibold text-white">
+          Append-only decision history
+        </span>
+        <Badge variant="default" className="font-mono tabular-nums">
+          {entry.decisions.length} events
+        </Badge>
       </div>
-      {entry.historyLoading ? (
-        <State kind="loading">Loading decision history…</State>
-      ) : entry.historyError ? (
-        <ErrorNote error={entry.historyError} onRetry={onRetry} />
-      ) : entry.decisions.length === 0 ? (
-        <State kind="empty">No decisions recorded for this policy.</State>
-      ) : (
-        entry.decisions.map((decision: Decision) => (
-          <div className="history-row" key={decision.id}>
-            <span className={`action action-${decision.action}`}>
-              {decision.action}
-            </span>
-            <div>
-              <b>{decision.reason}</b>
-              <small>
-                {decision.evidencePointers.length} evidence pointers ·{" "}
-                {formatTimestamp(decision.timestamp)}
-              </small>
+      <div className="mt-4 space-y-2">
+        {entry.historyLoading ? (
+          <State kind="loading">Loading decision history…</State>
+        ) : entry.historyError ? (
+          <ErrorNote error={entry.historyError} onRetry={onRetry} />
+        ) : entry.decisions.length === 0 ? (
+          <State kind="empty">No decisions recorded for this policy.</State>
+        ) : (
+          entry.decisions.map((decision: Decision) => (
+            <div
+              className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.06] bg-[#141414] px-3.5 py-2.5 sm:grid-cols-[92px_1fr_auto] sm:items-center"
+              key={decision.id}
+            >
+              <div>
+                <Badge
+                  variant={
+                    decision.action === "restore" ||
+                    decision.action === "publish" ||
+                    decision.action === "switch"
+                      ? "live"
+                      : decision.action === "rollback"
+                        ? "error"
+                        : "unavailable"
+                  }
+                >
+                  {decision.action}
+                </Badge>
+              </div>
+              <div className="min-w-0">
+                <b className="block text-xs font-medium text-white break">
+                  {decision.reason}
+                </b>
+                <small className="block text-[11px] text-[#979797]">
+                  {decision.evidencePointers.length} evidence pointers ·{" "}
+                  {formatTimestamp(decision.timestamp)}
+                </small>
+              </div>
+              <code className="truncate font-mono text-[11px] text-[#6a6a6a]">
+                {decision.id}
+              </code>
             </div>
-            <code>{decision.id}</code>
-          </div>
-        ))
-      )}
-    </div>
+          ))
+        )}
+      </div>
+    </Card>
   );
 }
 
@@ -157,123 +226,162 @@ function FeedPanel({
   const state = feedViewState(entry);
   const policy = entry.policy;
   return (
-    <div className="panel">
-      <div className="panel-title">
-        Current feed <StatusBadge state={state} testId="feed-status" />
+    <Card className="p-5 bg-[#1b1b1b]">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+        <span className="text-sm font-semibold text-white">Current feed</span>
+        <StatusBadge state={state} testId="feed-status" />
       </div>
 
-      {entry.feedError && revision ? (
-        <ErrorNote error={entry.feedError} onRetry={onRetry} />
-      ) : null}
+      <div className="mt-4 space-y-4">
+        {entry.feedError && revision ? (
+          <ErrorNote error={entry.feedError} onRetry={onRetry} />
+        ) : null}
 
-      {revision ? (
-        <>
-          {revision.status === "unavailable" ? (
-            <State kind="unavailable">
-              Unavailable — no fresh corroborated source is serving data.
-            </State>
-          ) : (
-            <div className="feed-summary">
-              <div>
-                <small>Serving price</small>
-                <strong>{usd(revision.priceUsd)}</strong>
+        {revision ? (
+          <>
+            {revision.status === "unavailable" ? (
+              <State kind="unavailable">
+                Unavailable — no fresh corroborated source is serving data.
+              </State>
+            ) : (
+              <div className="grid grid-cols-1 gap-3 rounded-2xl border border-[#31cf76]/20 bg-[#141414] p-4 sm:grid-cols-3">
+                <div>
+                  <small className="block text-[11px] text-[#979797]">
+                    Serving price
+                  </small>
+                  <strong className="mt-0.5 block text-xl font-semibold text-white tabular-nums">
+                    {usd(revision.priceUsd)}
+                  </strong>
+                </div>
+                <div className="min-w-0">
+                  <small className="block text-[11px] text-[#979797]">
+                    Active pool
+                  </small>
+                  <code
+                    title={revision.activePoolAddress ?? undefined}
+                    className="mt-1 block truncate font-mono text-xs text-[#dcdcdc]"
+                  >
+                    {short(revision.activePoolAddress, 16)}
+                  </code>
+                </div>
+                <div>
+                  <small className="block text-[11px] text-[#979797]">
+                    Revision
+                  </small>
+                  <strong className="mt-0.5 block font-mono text-lg font-semibold text-[#5ee89b] tabular-nums">
+                    #{revision.revision}
+                  </strong>
+                </div>
               </div>
-              <div>
-                <small>Active pool</small>
-                <code title={revision.activePoolAddress ?? undefined}>
-                  {short(revision.activePoolAddress, 16)}
+            )}
+            {revision.status === "live" && revision.priceUsd == null ? (
+              <p className="text-xs text-[#979797]">
+                The API reports a live feed but did not publish a price for this
+                revision.
+              </p>
+            ) : null}
+
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[120px_1fr]">
+              <dt className="text-[#979797]">Base mint</dt>
+              <dd className="flex items-center justify-between gap-2 min-w-0">
+                <code className="break font-mono text-[#dcdcdc]">
+                  {policy.baseMint}
                 </code>
-              </div>
-              <div>
-                <small>Revision</small>
-                <strong className="revision-value">#{revision.revision}</strong>
-              </div>
-            </div>
-          )}
-          {revision.status === "live" && revision.priceUsd == null ? (
-            <p className="field-note">
-              The API reports a live feed but did not publish a price for this
-              revision.
-            </p>
-          ) : null}
-          <dl className="spec-list feed-spec">
-            <dt>Base mint</dt>
-            <dd className="copy-row">
-              <code className="break">{policy.baseMint}</code>
-              <CopyButton value={policy.baseMint} />
-            </dd>
-            <dt>Quote mint</dt>
-            <dd className="copy-row">
-              <code className="break">{policy.quoteMint}</code>
-              <CopyButton value={policy.quoteMint} />
-            </dd>
-            <dt>Active pool</dt>
-            <dd className="copy-row">
-              <code className="break">
-                {revision.activePoolAddress ?? "not published"}
-              </code>
-              {revision.activePoolAddress ? (
-                <CopyButton value={revision.activePoolAddress} />
-              ) : null}
-            </dd>
-            <dt>Evidence hash</dt>
-            <dd className="copy-row">
-              <code className="break">{revision.evidenceHash}</code>
-              <CopyButton value={revision.evidenceHash} />
-            </dd>
-            <dt>Decision</dt>
-            <dd>
-              <code>{revision.decisionId ?? "not published"}</code>
-            </dd>
-            <dt>Observation</dt>
-            <dd>
-              <code>{revision.observationId ?? "not published"}</code>
-            </dd>
-            <dt>Updated</dt>
-            <dd>{formatTimestamp(revision.timestamp)}</dd>
-            <dt>Signature</dt>
-            <dd>
-              <code className="break">
-                {revision.signature ?? "not published"}
-              </code>
-            </dd>
-          </dl>
-          {entry.feedError ? (
-            <p className="field-note">
-              The refresh failed; the revision above is the last successful
-              response.
-            </p>
-          ) : null}
-        </>
-      ) : state === "loading" ? (
-        <State kind="loading">Loading feed revision…</State>
-      ) : state === "error" && entry.feedError ? (
-        <State
-          kind="error"
-          action={
-            <button type="button" className="text-button" onClick={onRetry}>
-              Retry feed
-            </button>
-          }
-        >
-          {entry.feedError.message}
-        </State>
-      ) : (
-        <State
-          kind="unavailable"
-          action={
-            <button type="button" className="text-button" onClick={onRetry}>
-              Check again
-            </button>
-          }
-        >
-          {entry.feedError?.status === 404
-            ? "No feed revision is published for this policy (HTTP 404)."
-            : "No approved revision is being served for this policy."}
-        </State>
-      )}
+                <CopyButton value={policy.baseMint} />
+              </dd>
+              <dt className="text-[#979797]">Quote mint</dt>
+              <dd className="flex items-center justify-between gap-2 min-w-0">
+                <code className="break font-mono text-[#dcdcdc]">
+                  {policy.quoteMint}
+                </code>
+                <CopyButton value={policy.quoteMint} />
+              </dd>
+              <dt className="text-[#979797]">Active pool</dt>
+              <dd className="flex items-center justify-between gap-2 min-w-0">
+                <code className="break font-mono text-[#dcdcdc]">
+                  {revision.activePoolAddress ?? "not published"}
+                </code>
+                {revision.activePoolAddress ? (
+                  <CopyButton value={revision.activePoolAddress} />
+                ) : null}
+              </dd>
+              <dt className="text-[#979797]">Evidence hash</dt>
+              <dd className="flex items-center justify-between gap-2 min-w-0">
+                <code className="break font-mono text-[#d6adf2]">
+                  {revision.evidenceHash}
+                </code>
+                <CopyButton value={revision.evidenceHash} />
+              </dd>
+              <dt className="text-[#979797]">Decision</dt>
+              <dd className="min-w-0">
+                <code className="break font-mono text-[#dcdcdc]">
+                  {revision.decisionId ?? "not published"}
+                </code>
+              </dd>
+              <dt className="text-[#979797]">Observation</dt>
+              <dd className="min-w-0">
+                <code className="break font-mono text-[#dcdcdc]">
+                  {revision.observationId ?? "not published"}
+                </code>
+              </dd>
+              <dt className="text-[#979797]">Updated</dt>
+              <dd className="text-[#dcdcdc]">
+                {formatTimestamp(revision.timestamp)}
+              </dd>
+              <dt className="text-[#979797]">Signature</dt>
+              <dd className="min-w-0">
+                <code className="break font-mono text-[#979797]">
+                  {revision.signature ?? "not published"}
+                </code>
+              </dd>
+            </dl>
+            {entry.feedError ? (
+              <p className="text-xs text-[#ffb457]">
+                The refresh failed; the revision above is the last successful
+                response.
+              </p>
+            ) : null}
+          </>
+        ) : state === "loading" ? (
+          <State kind="loading">Loading feed revision…</State>
+        ) : state === "error" && entry.feedError ? (
+          <State
+            kind="error"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetry}
+              >
+                Retry feed
+              </Button>
+            }
+          >
+            {entry.feedError.message}
+          </State>
+        ) : (
+          <State
+            kind="unavailable"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={onRetry}
+              >
+                Check again
+              </Button>
+            }
+          >
+            {entry.feedError?.status === 404
+              ? "No feed revision is published for this policy (HTTP 404)."
+              : "No approved revision is being served for this policy."}
+          </State>
+        )}
+      </div>
       <Attribution note="Prices are rendered only when returned by the feed API." />
-    </div>
+    </Card>
   );
 }
 
@@ -285,67 +393,75 @@ function PolicyControls({
   onEdit: () => void;
 }) {
   return (
-    <div className="panel">
-      <div className="panel-title">
-        Policy controls
-        <button type="button" className="quiet-button" onClick={onEdit}>
+    <Card className="p-5 bg-[#1b1b1b]">
+      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+        <span className="text-sm font-semibold text-white">
+          Policy controls
+        </span>
+        <Button type="button" variant="outline" size="sm" onClick={onEdit}>
           Edit policy
-        </button>
+        </Button>
       </div>
-      <dl className="spec-list">
-        <dt>Exact identity</dt>
-        <dd className="stacked-codes">
-          <code className="break">{policy.baseMint}</code>
-          <code className="break">{policy.quoteMint}</code>
+      <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[135px_1fr]">
+        <dt className="text-[#979797]">Exact identity</dt>
+        <dd className="space-y-1 min-w-0">
+          <code className="block break font-mono text-[#dcdcdc]">
+            {policy.baseMint}
+          </code>
+          <code className="block break font-mono text-[#dcdcdc]">
+            {policy.quoteMint}
+          </code>
         </dd>
-        <dt>Approved pools</dt>
-        <dd>
+        <dt className="text-[#979797]">Approved pools</dt>
+        <dd className="space-y-1 min-w-0">
           {policy.approvedPools.length ? (
-            <span className="stacked-codes">
-              {policy.approvedPools.map((pool) => (
-                <code key={pool} className="break">
-                  {pool}
-                </code>
-              ))}
-            </span>
+            policy.approvedPools.map((pool) => (
+              <code key={pool} className="block break font-mono text-[#74b9ff]">
+                {pool}
+              </code>
+            ))
           ) : (
-            "No approved pools returned."
+            <span className="text-[#979797]">No approved pools returned.</span>
           )}
         </dd>
-        <dt>Corroboration</dt>
-        <dd>
+        <dt className="text-[#979797]">Corroboration</dt>
+        <dd className="text-white">
           {policy.corroborationThreshold == null
             ? "Not published"
             : `${policy.corroborationThreshold} independent observations`}
         </dd>
-        <dt>Hysteresis</dt>
-        <dd>
+        <dt className="text-[#979797]">Hysteresis</dt>
+        <dd className="text-white">
           {policy.hysteresisWindow == null
             ? "Not published"
             : `${policy.hysteresisWindow} checks`}
         </dd>
-        <dt>Max observation age</dt>
-        <dd>
+        <dt className="text-[#979797]">Max observation age</dt>
+        <dd className="text-white">
           {policy.maxObservationAgeMs == null
             ? "Not published"
             : `${Math.round(policy.maxObservationAgeMs / 1000)}s`}
         </dd>
-        <dt>Hold after failures</dt>
-        <dd>
+        <dt className="text-[#979797]">Hold after failures</dt>
+        <dd className="text-white">
           {policy.holdAfterFailures == null
             ? "Not published"
             : `${policy.holdAfterFailures} checks`}
         </dd>
-        <dt>Signer</dt>
-        <dd>
-          <code className="break">{policy.signer ?? "not published"}</code>
+        <dt className="text-[#979797]">Signer</dt>
+        <dd className="min-w-0">
+          <code className="break font-mono text-[#dcdcdc]">
+            {policy.signer ?? "not published"}
+          </code>
         </dd>
-        <dt>Policy signature</dt>
-        <dd>
-          <code className="break">{policy.signature ?? "not published"}</code>
+        <dt className="text-[#979797]">Policy signature</dt>
+        <dd className="min-w-0">
+          <code className="break font-mono text-[#979797]">
+            {policy.signature ?? "not published"}
+          </code>
         </dd>
       </dl>
-    </div>
+    </Card>
   );
 }
 
@@ -413,7 +529,7 @@ export function ConsoleApp() {
 
   const openReceipts = () => {
     setTab("receipt");
-    scrollTo("policy-detail");
+    scrollToSection("policy-detail");
   };
 
   const liveCount = policies.filter(
@@ -434,356 +550,444 @@ export function ConsoleApp() {
           : "Live updates idle";
 
   return (
-    <main id="console">
-      <header className="topbar">
-        <div className="brand-mark">RS</div>
-        <div>
-          <div className="brand">Reference Steward</div>
-          <div className="subtitle">Autonomous market-data feed operations</div>
-        </div>
-        <div className="top-actions">
-          <span
-            className="network-pill"
-            title={`Product API: ${API_BASE_DESCRIPTION}`}
-          >
-            <span className={`live-dot connection-${sse.state}`} />{" "}
-            {selectedPolicy?.network ?? "Network not loaded"}
-          </span>
-          <span className={`connection-pill connection-${sse.state}`}>
-            {connectionLabel}
-          </span>
-          <button
-            type="button"
-            className="outline-button"
-            onClick={() => void refreshAll()}
-            disabled={loading}
-          >
-            {loading ? "Refreshing…" : "Refresh data"}
-          </button>
-        </div>
-      </header>
+    <div className="min-h-screen bg-[#1a1a1a] text-white">
+      <LandingHeader liveCount={liveCount} totalCount={policies.length} />
 
-      <div className="layout">
-        <aside className="sidebar">
-          <div className="sidebar-label">Workspace</div>
-          <button
-            type="button"
-            className="nav-item active"
-            onClick={() => scrollTo("console")}
-          >
-            ▦ <span>Console</span>
-          </button>
-          <button
-            type="button"
-            className="nav-item"
-            onClick={() => scrollTo("policy-registry")}
-          >
-            ◈ <span>Policies</span>
-          </button>
-          <button type="button" className="nav-item" onClick={openReceipts}>
-            ◎ <span>Receipts</span>
-          </button>
-          <div className="sidebar-footer">
-            <div className="budget-title">Provider ingestion</div>
-            <div className="budget-value">Configured source</div>
-            <small>
-              Exact source attribution is returned per observation in lineage.
-              Request budget is not exposed by this API, so no usage number is
-              invented here.
-            </small>
-          </div>
-        </aside>
+      <HeroSection policiesCount={policies.length} liveCount={liveCount} />
 
-        <section className="content">
-          <div className="page-heading">
-            <div>
-              <div className="eyebrow">
-                Operator console / {API_BASE_DESCRIPTION}
+      <main
+        id="console"
+        className="mx-auto max-w-[1280px] px-4 pb-12 sm:px-6 lg:px-10"
+      >
+        <div className="overflow-hidden rounded-[28px] border border-white/[0.1] bg-[#0d0d0d] shadow-[0_32px_80px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.08)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] bg-[#141414] px-4 py-3 sm:px-6">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5" aria-hidden="true">
+                <span className="h-3 w-3 rounded-full bg-[#ff5f57]" />
+                <span className="h-3 w-3 rounded-full bg-[#febc2e]" />
+                <span className="h-3 w-3 rounded-full bg-[#28c840]" />
               </div>
-              <h1>Feed overview</h1>
-              <p>
-                Revisions come from the product API. An unavailable feed is
-                shown as unavailable, never as a stale live price.
-              </p>
+              <span className="text-xs font-medium text-[#979797]">
+                Steward Operator Workspace ·{" "}
+                <span className="text-[#dcdcdc]">{API_BASE_DESCRIPTION}</span>
+              </span>
             </div>
-            {selectedPolicy ? (
-              <button
-                type="button"
-                className="primary-button"
-                onClick={() => setDrawer(true)}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge
+                variant="default"
+                title={`Product API: ${API_BASE_DESCRIPTION}`}
               >
-                View latest lineage ↗
-              </button>
-            ) : null}
-          </div>
-
-          {error && policies.length > 0 ? (
-            <div className="error-banner" role="alert">
-              <span>{error.message}</span>
-              <button type="button" onClick={() => void refreshAll()}>
-                Retry
-              </button>
-            </div>
-          ) : null}
-
-          {sse.state === "error" && policies.length > 0 ? (
-            <div className="sse-banner" role="alert">
-              <span className="state-dot" />
-              <div>
-                <strong>Live updates interrupted.</strong> {sse.message} The
-                last loaded revision, if any, remains visible with its API
-                timestamp.
-              </div>
-              <button
-                type="button"
-                className="text-button"
-                onClick={() => setSseNonce((value) => value + 1)}
-              >
-                Retry live feed
-              </button>
-            </div>
-          ) : null}
-
-          {loading && policies.length === 0 ? (
-            <State kind="loading">Loading policies from /policies…</State>
-          ) : error && policies.length === 0 ? (
-            <State
-              kind="error"
-              action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void refreshAll()}
-                >
-                  Retry
-                </button>
-              }
-            >
-              {error.message}
-            </State>
-          ) : !loading && policies.length === 0 ? (
-            <State
-              kind="empty"
-              action={
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void refreshAll()}
-                >
-                  Check again
-                </button>
-              }
-            >
-              The API returned no signed policies. Create a policy through the
-              backend, then refresh.
-            </State>
-          ) : (
-            <>
-              <div className="metric-grid">
-                <Metric
-                  label="Policies watched"
-                  value={policies.length}
-                  detail="Returned by /policies"
-                />
-                <Metric
-                  label="Feeds live"
-                  value={
-                    <>
-                      {liveCount}
-                      <em> / {policies.length}</em>
-                    </>
-                  }
-                  detail="Current approved state"
-                />
-                <Metric
-                  label="Needs attention"
-                  value={attentionCount}
-                  detail="Unavailable or endpoint error"
-                />
-                <Metric
-                  label="Selected revision"
-                  value={sharedRevision ? `#${sharedRevision.revision}` : "—"}
-                  detail={
-                    sharedRevision
-                      ? formatTimestamp(sharedRevision.timestamp)
-                      : "Awaiting feed revision"
-                  }
-                />
-              </div>
-
-              <div id="policy-registry">
-                <div className="section-head">
-                  <div>
-                    <div className="eyebrow">Policy registry</div>
-                    <h2>Signed policies</h2>
-                  </div>
-                  <button
-                    type="button"
-                    className="quiet-button"
-                    onClick={() => setEditor({ mode: "create" })}
-                  >
-                    + New policy
-                  </button>
-                </div>
-                <div className="policy-table">
-                  <div className="table-head">
-                    <span>Policy</span>
-                    <span>State</span>
-                    <span>Pool</span>
-                    <span>Revision</span>
-                    <span>Last decision</span>
-                    <span />
-                  </div>
-                  {policies.map((policy) => (
-                    <PolicyRow
-                      key={policy.id}
-                      entry={entries[policy.id]}
-                      selected={policy.id === selectedId}
-                      onSelect={() => {
-                        setSelectedId(policy.id);
-                        setTab("overview");
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {selectedPolicy && selectedEntry ? (
-                <section id="policy-detail" data-testid="policy-detail">
-                  <div className="detail-heading">
-                    <div>
-                      <div className="eyebrow">Selected policy</div>
-                      <h2>{selectedPolicy.name}</h2>
-                    </div>
-                    <div className="detail-actions">
-                      {selectedPolicy.version == null ? (
-                        <span className="version-tag">
-                          Version not published
-                        </span>
-                      ) : (
-                        <span className="version-tag">
-                          Signed v{selectedPolicy.version}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        className="outline-button"
-                        onClick={() => setDrawer(true)}
-                      >
-                        Lineage
-                      </button>
-                      <button
-                        type="button"
-                        className="outline-button"
-                        onClick={() =>
-                          setEditor({ mode: "edit", policy: selectedPolicy })
-                        }
-                      >
-                        Edit policy
-                      </button>
-                    </div>
-                  </div>
-
-                  <div
-                    className="tabs"
-                    role="tablist"
-                    aria-label="Policy detail views"
-                  >
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === "overview"}
-                      className={tab === "overview" ? "tab active" : "tab"}
-                      onClick={() => setTab("overview")}
-                    >
-                      Overview
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === "simulator"}
-                      className={tab === "simulator" ? "tab active" : "tab"}
-                      onClick={() => setTab("simulator")}
-                    >
-                      Policy simulator <span className="new-tag">DRY RUN</span>
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={tab === "receipt"}
-                      className={tab === "receipt" ? "tab active" : "tab"}
-                      onClick={() => setTab("receipt")}
-                    >
-                      Receipt view
-                    </button>
-                  </div>
-
-                  {tab === "overview" ? (
-                    <>
-                      <div className="detail-grid">
-                        <FeedPanel
-                          entry={selectedEntry}
-                          revision={sharedRevision}
-                          onRetry={retrySelected}
-                        />
-                        <PolicyControls
-                          policy={selectedPolicy}
-                          onEdit={() =>
-                            setEditor({ mode: "edit", policy: selectedPolicy })
-                          }
-                        />
-                      </div>
-                      <DecisionHistory
-                        entry={selectedEntry}
-                        onRetry={retrySelected}
-                      />
-                      <div className="consumer-section">
-                        <div className="section-head">
-                          <div>
-                            <div className="eyebrow">Downstream clients</div>
-                            <h2>One approved revision, two surfaces</h2>
-                          </div>
-                          <div className="consumer-status">
-                            <SharedRevision policyId={selectedPolicy.id} />
-                            <span className="sync-note">
-                              {selectedState === "error"
-                                ? "● feed endpoint error"
-                                : "● synchronized via shared store"}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="consumer-grid">
-                          <WalletCard
-                            policy={selectedPolicy}
-                            feedState={selectedState}
-                            error={selectedEntry.feedError}
-                            onRetry={retrySelected}
-                          />
-                          <EmbedCard
-                            policy={selectedPolicy}
-                            feedState={selectedState}
-                            error={selectedEntry.feedError}
-                            onRetry={retrySelected}
-                          />
-                        </div>
-                      </div>
-                    </>
-                  ) : tab === "simulator" ? (
-                    <SimulatorPanel policy={selectedPolicy} />
-                  ) : (
-                    <ReceiptPanel policy={selectedPolicy} />
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    sse.state === "open"
+                      ? "bg-[#31cf76]"
+                      : sse.state === "error"
+                        ? "bg-[#fd2f3b]"
+                        : "bg-[#ff9412]",
                   )}
-                </section>
-              ) : (
-                <State kind="empty">
-                  Select a policy to inspect its feed, lineage, simulator, and
-                  receipt.
+                />
+                {selectedPolicy?.network ?? "Network not loaded"}
+              </Badge>
+              <Badge
+                variant={
+                  sse.state === "open"
+                    ? "live"
+                    : sse.state === "error"
+                      ? "error"
+                      : "default"
+                }
+              >
+                {connectionLabel}
+              </Badge>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void refreshAll()}
+                disabled={loading}
+              >
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", loading ? "animate-spin" : "")}
+                />
+                {loading ? "Refreshing…" : "Refresh data"}
+              </Button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-[220px_1fr]">
+            <aside className="hidden lg:flex flex-col justify-between border-r border-white/[0.08] bg-[#141414] p-4">
+              <div className="space-y-1.5">
+                <div className="px-3 pb-1 text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
+                  Workspace
+                </div>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection("console")}
+                  className="flex w-full items-center gap-2.5 rounded-xl bg-[#2a2a2a] px-3 py-2 text-sm font-medium text-white cursor-pointer"
+                >
+                  <Layers className="h-4 w-4 text-[#d6adf2]" />
+                  <span>Console</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollToSection("policy-registry")}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#979797] hover:bg-white/[0.05] hover:text-white cursor-pointer"
+                >
+                  <Shield className="h-4 w-4" />
+                  <span>Policies</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={openReceipts}
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#979797] hover:bg-white/[0.05] hover:text-white cursor-pointer"
+                >
+                  <SlidersHorizontal className="h-4 w-4" />
+                  <span>Receipts</span>
+                </button>
+              </div>
+
+              <div className="rounded-2xl border border-white/[0.08] bg-[#1b1b1b] p-3.5 text-xs space-y-1.5">
+                <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#979797]">
+                  Provider ingestion
+                </div>
+                <div className="inline-flex items-center gap-1.5 font-semibold text-white">
+                  <img
+                    src="/brand/coingecko-mark.svg"
+                    alt=""
+                    width={14}
+                    height={14}
+                    className="h-3.5 w-3.5"
+                  />
+                  CoinGecko Pro API
+                </div>
+                <p className="text-[11px] leading-relaxed text-[#6a6a6a]">
+                  Exact source attribution is returned per observation in
+                  lineage. No placeholder numbers are fabricated here.
+                </p>
+              </div>
+            </aside>
+
+            <section className="space-y-6 bg-[#171717] p-4 sm:p-6">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+                    Operator console / {API_BASE_DESCRIPTION}
+                  </div>
+                  <h2 className="mt-1 text-2xl font-semibold tracking-tight text-white">
+                    Feed overview
+                  </h2>
+                  <p className="mt-1 text-xs text-[#979797]">
+                    Revisions come from the product API. An unavailable feed is
+                    shown as unavailable, never as a stale live price.
+                  </p>
+                </div>
+                {selectedPolicy ? (
+                  <Button type="button" onClick={() => setDrawer(true)}>
+                    <GitBranch className="h-4 w-4" />
+                    View latest lineage ↗
+                  </Button>
+                ) : null}
+              </div>
+
+              {error && policies.length > 0 ? (
+                <ErrorNote error={error} onRetry={() => void refreshAll()} />
+              ) : null}
+
+              {sse.state === "error" && policies.length > 0 ? (
+                <State
+                  kind="error"
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setSseNonce((value) => value + 1)}
+                    >
+                      Retry live feed
+                    </Button>
+                  }
+                >
+                  <strong>Live updates interrupted.</strong> {sse.message} The
+                  last loaded revision, if any, remains visible with its API
+                  timestamp.
                 </State>
+              ) : null}
+
+              {loading && policies.length === 0 ? (
+                <State kind="loading">Loading policies from /policies…</State>
+              ) : error && policies.length === 0 ? (
+                <State
+                  kind="error"
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refreshAll()}
+                    >
+                      Retry
+                    </Button>
+                  }
+                >
+                  {error.message}
+                </State>
+              ) : !loading && policies.length === 0 ? (
+                <State
+                  kind="empty"
+                  action={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => void refreshAll()}
+                    >
+                      Check again
+                    </Button>
+                  }
+                >
+                  The API returned no signed policies. Create a policy through
+                  the backend, then refresh.
+                </State>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                    <Metric
+                      label="Policies watched"
+                      value={policies.length}
+                      detail="Returned by /policies"
+                    />
+                    <Metric
+                      label="Feeds live"
+                      value={
+                        <>
+                          {liveCount}
+                          <em className="not-italic text-sm font-normal text-[#979797]">
+                            {" "}
+                            / {policies.length}
+                          </em>
+                        </>
+                      }
+                      detail="Current approved state"
+                    />
+                    <Metric
+                      label="Needs attention"
+                      value={attentionCount}
+                      detail="Unavailable or endpoint error"
+                    />
+                    <Metric
+                      label="Selected revision"
+                      value={
+                        sharedRevision ? `#${sharedRevision.revision}` : "—"
+                      }
+                      detail={
+                        sharedRevision
+                          ? formatTimestamp(sharedRevision.timestamp)
+                          : "Awaiting feed revision"
+                      }
+                    />
+                  </div>
+
+                  <div id="policy-registry" className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+                          Policy registry
+                        </div>
+                        <h3 className="text-lg font-semibold text-white">
+                          Signed policies
+                        </h3>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => setEditor({ mode: "create" })}
+                      >
+                        <Plus className="h-3.5 w-3.5" /> New policy
+                      </Button>
+                    </div>
+
+                    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#141414]">
+                      <div className="hidden sm:grid grid-cols-[1.5fr_0.8fr_1fr_0.55fr_1.3fr_24px] border-b border-white/[0.08] px-4 py-2.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[#6a6a6a]">
+                        <span>Policy</span>
+                        <span>State</span>
+                        <span>Pool</span>
+                        <span>Revision</span>
+                        <span>Last decision</span>
+                        <span />
+                      </div>
+                      <div className="divide-y divide-white/[0.06]">
+                        {policies.map((policy) => (
+                          <PolicyRow
+                            key={policy.id}
+                            entry={entries[policy.id]}
+                            selected={policy.id === selectedId}
+                            onSelect={() => {
+                              setSelectedId(policy.id);
+                              setTab("overview");
+                            }}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {selectedPolicy && selectedEntry ? (
+                    <section
+                      id="policy-detail"
+                      data-testid="policy-detail"
+                      className="space-y-5 pt-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/[0.08] pt-5">
+                        <div>
+                          <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+                            Selected policy
+                          </div>
+                          <h3 className="text-xl font-semibold text-white">
+                            {selectedPolicy.name}
+                          </h3>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge variant="default">
+                            {selectedPolicy.version == null
+                              ? "Version not published"
+                              : `Signed v${selectedPolicy.version}`}
+                          </Badge>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDrawer(true)}
+                          >
+                            Lineage
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setEditor({
+                                mode: "edit",
+                                policy: selectedPolicy,
+                              })
+                            }
+                          >
+                            Edit policy
+                          </Button>
+                        </div>
+                      </div>
+
+                      <Tabs
+                        value={tab}
+                        onValueChange={(value) => setTab(value as Tab)}
+                      >
+                        <TabsList aria-label="Policy detail views">
+                          <TabsTrigger value="overview">Overview</TabsTrigger>
+                          <TabsTrigger value="simulator">
+                            Policy simulator{" "}
+                            <span className="rounded-full bg-[#d6adf2] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[#141414]">
+                              DRY RUN
+                            </span>
+                          </TabsTrigger>
+                          <TabsTrigger value="receipt">
+                            Receipt view
+                          </TabsTrigger>
+                        </TabsList>
+
+                        <TabsContent value="overview" className="space-y-5">
+                          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                            <FeedPanel
+                              entry={selectedEntry}
+                              revision={sharedRevision}
+                              onRetry={retrySelected}
+                            />
+                            <PolicyControls
+                              policy={selectedPolicy}
+                              onEdit={() =>
+                                setEditor({
+                                  mode: "edit",
+                                  policy: selectedPolicy,
+                                })
+                              }
+                            />
+                          </div>
+
+                          <DecisionHistory
+                            entry={selectedEntry}
+                            onRetry={retrySelected}
+                          />
+
+                          <div className="space-y-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#979797]">
+                                  Downstream clients
+                                </div>
+                                <h3 className="text-lg font-semibold text-white">
+                                  One approved revision, two surfaces
+                                </h3>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2.5">
+                                <SharedRevision policyId={selectedPolicy.id} />
+                                <span
+                                  className={cn(
+                                    "text-xs",
+                                    selectedState === "error"
+                                      ? "text-[#ff8b92]"
+                                      : "text-[#5ee89b]",
+                                  )}
+                                >
+                                  {selectedState === "error"
+                                    ? "● feed endpoint error"
+                                    : "● synchronized via shared store"}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+                              <WalletCard
+                                policy={selectedPolicy}
+                                feedState={selectedState}
+                                error={selectedEntry.feedError}
+                                onRetry={retrySelected}
+                              />
+                              <EmbedCard
+                                policy={selectedPolicy}
+                                feedState={selectedState}
+                                error={selectedEntry.feedError}
+                                onRetry={retrySelected}
+                              />
+                            </div>
+                          </div>
+                        </TabsContent>
+
+                        <TabsContent value="simulator">
+                          <SimulatorPanel policy={selectedPolicy} />
+                        </TabsContent>
+
+                        <TabsContent value="receipt">
+                          <ReceiptPanel policy={selectedPolicy} />
+                        </TabsContent>
+                      </Tabs>
+                    </section>
+                  ) : (
+                    <State kind="empty">
+                      Select a policy to inspect its feed, lineage, simulator,
+                      and receipt.
+                    </State>
+                  )}
+                </>
               )}
-            </>
-          )}
-        </section>
-      </div>
+            </section>
+          </div>
+        </div>
+      </main>
+
+      <GuardrailsSection />
+      <PricingSection />
+      <FaqAndFooter liveCount={liveCount} totalCount={policies.length} />
 
       {drawer && selectedPolicy ? (
         <LineageDrawer
@@ -802,6 +1006,6 @@ export function ConsoleApp() {
           }}
         />
       ) : null}
-    </main>
+    </div>
   );
 }
