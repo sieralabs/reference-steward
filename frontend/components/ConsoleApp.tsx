@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronRight,
+  ExternalLink,
   GitBranch,
+  History as HistoryIcon,
   Layers,
   Plus,
   RefreshCw,
@@ -11,7 +13,7 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import type { ApiError, Decision, Policy } from "../lib/contracts";
-import { API_BASE_DESCRIPTION, feedClient } from "../lib/feed-client";
+import { API_BASE_DESCRIPTION, apiHref, feedClient } from "../lib/feed-client";
 import { formatTimestamp, short, usd } from "../lib/format";
 import { usePolicyRevision } from "../lib/hooks";
 import { lastDecision } from "../lib/normalize";
@@ -42,6 +44,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs";
 import { WalletCard } from "./WalletCard";
 
 type Tab = "overview" | "simulator" | "receipt";
+type SidebarNav = "console" | "policies" | "receipts";
 type EditorState = { mode: "create" } | { mode: "edit"; policy: Policy };
 type SseState = {
   state: "idle" | "connecting" | "open" | "error";
@@ -149,6 +152,53 @@ function PolicyRow({
   );
 }
 
+type HistoryEntry =
+  | { kind: "event"; decision: Decision }
+  | {
+      kind: "hold-streak";
+      id: string;
+      count: number;
+      reason: string;
+      newestTimestamp: string;
+      oldestTimestamp: string;
+    };
+
+function compactHoldStreaks(decisions: Decision[]): HistoryEntry[] {
+  const result: HistoryEntry[] = [];
+  let index = 0;
+  while (index < decisions.length) {
+    const current = decisions[index];
+    result.push({ kind: "event", decision: current });
+    if (current.action === "hold") {
+      let end = index + 1;
+      while (
+        end < decisions.length &&
+        decisions[end].action === "hold" &&
+        decisions[end].reason === current.reason
+      ) {
+        end += 1;
+      }
+      const repeatedCount = end - (index + 1);
+      if (repeatedCount > 0) {
+        result.push({
+          kind: "hold-streak",
+          id: `streak:${current.id}:${repeatedCount}`,
+          count: repeatedCount,
+          reason: current.reason,
+          newestTimestamp: decisions[index + 1].timestamp,
+          oldestTimestamp: decisions[end - 1].timestamp,
+        });
+      }
+      index = end;
+    } else {
+      index += 1;
+    }
+  }
+  return result;
+}
+
+const INITIAL_HISTORY_WINDOW = 20;
+
 function DecisionHistory({
   entry,
   onRetry,
@@ -156,17 +206,55 @@ function DecisionHistory({
   entry: PolicyEntry;
   onRetry: () => void;
 }) {
+  const [compact, setCompact] = useState(true);
+  const [limit, setLimit] = useState(INITIAL_HISTORY_WINDOW);
+
+  useEffect(() => {
+    setLimit(INITIAL_HISTORY_WINDOW);
+  }, [entry.policy.id, compact]);
+
+  const items = useMemo<HistoryEntry[]>(() => {
+    if (compact) return compactHoldStreaks(entry.decisions);
+    return entry.decisions.map((decision) => ({ kind: "event", decision }));
+  }, [compact, entry.decisions]);
+
+  const visibleItems = items.slice(0, limit);
+  const hiddenCount = Math.max(0, items.length - visibleItems.length);
+  const hasCollapsedHolds = compact && items.length < entry.decisions.length;
+
   return (
     <Card className="p-5 bg-[#1b1b1b]">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
-        <span className="text-sm font-semibold text-white">
-          Append-only decision history
-        </span>
-        <Badge variant="default" className="font-mono tabular-nums">
-          {entry.decisions.length} events
-        </Badge>
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold text-white">
+            Append-only decision history
+          </span>
+          <Badge variant="default" className="font-mono tabular-nums">
+            {entry.decisions.length} events
+          </Badge>
+        </div>
+        {entry.decisions.length > 1 ? (
+          <div className="flex items-center gap-1.5">
+            <Button
+              type="button"
+              size="sm"
+              variant={compact ? "lavender" : "outline"}
+              onClick={() => setCompact(true)}
+            >
+              Dedupe holds
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={!compact ? "lavender" : "outline"}
+              onClick={() => setCompact(false)}
+            >
+              All ({entry.decisions.length})
+            </Button>
+          </div>
+        ) : null}
       </div>
-      <div className="mt-4 space-y-2">
+      <div className="mt-4 max-h-[420px] space-y-2 overflow-y-auto pr-1">
         {entry.historyLoading ? (
           <State kind="loading">Loading decision history…</State>
         ) : entry.historyError ? (
@@ -174,40 +262,75 @@ function DecisionHistory({
         ) : entry.decisions.length === 0 ? (
           <State kind="empty">No decisions recorded for this policy.</State>
         ) : (
-          entry.decisions.map((decision: Decision) => (
-            <div
-              className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.06] bg-[#141414] px-3.5 py-2.5 sm:grid-cols-[92px_1fr_auto] sm:items-center"
-              key={decision.id}
-            >
-              <div>
-                <Badge
-                  variant={
-                    decision.action === "restore" ||
-                    decision.action === "publish" ||
-                    decision.action === "switch"
-                      ? "live"
-                      : decision.action === "rollback"
-                        ? "error"
-                        : "unavailable"
-                  }
+          <>
+            {visibleItems.map((item) =>
+              item.kind === "hold-streak" ? (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed border-[#ff9412]/25 bg-[#141414]/70 px-3.5 py-2 text-xs text-[#ffb457]"
                 >
-                  {decision.action}
-                </Badge>
+                  <span>
+                    +{item.count} repeated hold checks collapsed ({item.reason})
+                  </span>
+                  <span className="font-mono text-[11px] text-[#979797]">
+                    {formatTimestamp(item.oldestTimestamp)} →{" "}
+                    {formatTimestamp(item.newestTimestamp)}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  className="grid grid-cols-1 gap-2 rounded-xl border border-white/[0.06] bg-[#141414] px-3.5 py-2.5 sm:grid-cols-[92px_1fr_auto] sm:items-center"
+                  key={item.decision.id}
+                >
+                  <div>
+                    <Badge
+                      variant={
+                        item.decision.action === "restore" ||
+                        item.decision.action === "publish" ||
+                        item.decision.action === "switch"
+                          ? "live"
+                          : item.decision.action === "rollback"
+                            ? "error"
+                            : "unavailable"
+                      }
+                    >
+                      {item.decision.action}
+                    </Badge>
+                  </div>
+                  <div className="min-w-0">
+                    <b className="block text-xs font-medium text-white break">
+                      {item.decision.reason}
+                    </b>
+                    <small className="block text-[11px] text-[#979797]">
+                      {item.decision.evidencePointers.length} evidence pointers
+                      · {formatTimestamp(item.decision.timestamp)}
+                    </small>
+                  </div>
+                  <code className="truncate font-mono text-[11px] text-[#6a6a6a]">
+                    {item.decision.id}
+                  </code>
+                </div>
+              ),
+            )}
+            {hiddenCount > 0 ? (
+              <div className="pt-2 text-center">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setLimit((value) => value + 30)}
+                >
+                  Load {Math.min(30, hiddenCount)} older entries ({hiddenCount}{" "}
+                  remaining)
+                </Button>
               </div>
-              <div className="min-w-0">
-                <b className="block text-xs font-medium text-white break">
-                  {decision.reason}
-                </b>
-                <small className="block text-[11px] text-[#979797]">
-                  {decision.evidencePointers.length} evidence pointers ·{" "}
-                  {formatTimestamp(decision.timestamp)}
-                </small>
+            ) : hasCollapsedHolds ? (
+              <div className="pt-1 text-center text-[11px] text-[#6a6a6a]">
+                Showing state transitions and summarized hold streaks. Click All
+                for every raw event.
               </div>
-              <code className="truncate font-mono text-[11px] text-[#6a6a6a]">
-                {decision.id}
-              </code>
-            </div>
-          ))
+            ) : null}
+          </>
         )}
       </div>
     </Card>
@@ -380,6 +503,44 @@ function FeedPanel({
           </State>
         )}
       </div>
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.06] pt-3 text-[11px] text-[#979797]">
+        <span className="uppercase tracking-[0.08em] text-[#6a6a6a]">
+          Live JSON:
+        </span>
+        {[
+          {
+            label: `/feed/${policy.id}`,
+            path: `/feed/${encodeURIComponent(policy.id)}`,
+          },
+          {
+            label: `/lineage/${policy.id}`,
+            path: `/lineage/${encodeURIComponent(policy.id)}`,
+          },
+          {
+            label: `/feed/${policy.id}/history`,
+            path: `/feed/${encodeURIComponent(policy.id)}/history`,
+          },
+          ...(revision?.decisionId
+            ? [
+                {
+                  label: "/receipt/latest",
+                  path: `/receipt/${encodeURIComponent(revision.decisionId)}`,
+                },
+              ]
+            : []),
+        ].map((item) => (
+          <a
+            key={item.path}
+            href={apiHref(item.path)}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-white/[0.08] bg-[#141414] px-2 py-0.5 font-mono text-[#dcdcdc] transition-colors hover:border-[#d6adf2]/40 hover:text-white"
+          >
+            <span>{item.label}</span>
+            <ExternalLink className="h-2.5 w-2.5" />
+          </a>
+        ))}
+      </div>
       <Attribution note="Prices are rendered only when returned by the feed API." />
     </Card>
   );
@@ -392,15 +553,56 @@ function PolicyControls({
   policy: Policy;
   onEdit: () => void;
 }) {
+  const [versionsOpen, setVersionsOpen] = useState(false);
+  const [versions, setVersions] = useState<Policy[] | null>(null);
+  const [versionsError, setVersionsError] = useState<string | null>(null);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+
+  useEffect(() => {
+    setVersionsOpen(false);
+    setVersions(null);
+    setVersionsError(null);
+  }, [policy.id, policy.version]);
+
+  const toggleVersions = async () => {
+    const next = !versionsOpen;
+    setVersionsOpen(next);
+    if (!next || versions !== null || versionsLoading) return;
+    setVersionsLoading(true);
+    setVersionsError(null);
+    try {
+      setVersions(await feedClient.getPolicyVersions(policy.id));
+    } catch (cause) {
+      setVersionsError(
+        cause instanceof Error
+          ? cause.message
+          : "Failed to load policy versions",
+      );
+    } finally {
+      setVersionsLoading(false);
+    }
+  };
+
   return (
     <Card className="p-5 bg-[#1b1b1b]">
-      <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">
           Policy controls
         </span>
-        <Button type="button" variant="outline" size="sm" onClick={onEdit}>
-          Edit policy
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant={versionsOpen ? "lavender" : "outline"}
+            size="sm"
+            onClick={() => void toggleVersions()}
+          >
+            <HistoryIcon className="h-3.5 w-3.5" />
+            Versions
+          </Button>
+          <Button type="button" variant="outline" size="sm" onClick={onEdit}>
+            Edit policy
+          </Button>
+        </div>
       </div>
       <dl className="mt-4 grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-2xl border border-white/[0.06] bg-[#141414] p-4 text-xs sm:grid-cols-[135px_1fr]">
         <dt className="text-[#979797]">Exact identity</dt>
@@ -461,6 +663,54 @@ function PolicyControls({
           </code>
         </dd>
       </dl>
+      {versionsOpen ? (
+        <div className="mt-4 rounded-2xl border border-white/[0.08] bg-[#141414] p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-white">
+              Retained signed versions
+            </span>
+            <a
+              href={apiHref(
+                `/policies/${encodeURIComponent(policy.id)}/versions`,
+              )}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 font-mono text-[11px] text-[#d6adf2] hover:underline"
+            >
+              /policies/{policy.id}/versions{" "}
+              <ExternalLink className="h-2.5 w-2.5" />
+            </a>
+          </div>
+          {versionsLoading ? (
+            <State kind="loading">Loading policy versions…</State>
+          ) : versionsError ? (
+            <State kind="error">{versionsError}</State>
+          ) : !versions || versions.length === 0 ? (
+            <State kind="empty">No retained policy versions returned.</State>
+          ) : (
+            <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1 text-xs">
+              {versions.map((ver) => (
+                <div
+                  key={`${ver.id}:v${ver.version ?? "0"}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/[0.06] bg-[#1b1b1b] px-3 py-2"
+                >
+                  <span className="font-mono font-semibold text-white">
+                    v{ver.version ?? "?"}
+                  </span>
+                  <span className="text-[#979797]">
+                    {ver.approvedPools.length} pools · quorum{" "}
+                    {ver.corroborationThreshold ?? "—"} · hysteresis{" "}
+                    {ver.hysteresisWindow ?? "—"}
+                  </span>
+                  <code className="truncate font-mono text-[11px] text-[#6a6a6a]">
+                    {short(ver.signature, 10)}
+                  </code>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
     </Card>
   );
 }
@@ -468,7 +718,9 @@ function PolicyControls({
 export function ConsoleApp() {
   const registry = usePolicyRegistry();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const userSelectedRef = useRef(false);
   const [tab, setTab] = useState<Tab>("overview");
+  const [activeNav, setActiveNav] = useState<SidebarNav>("console");
   const [drawer, setDrawer] = useState(false);
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [sse, setSse] = useState<SseState>({ state: "idle", message: null });
@@ -486,13 +738,23 @@ export function ConsoleApp() {
 
   useEffect(() => {
     if (policies.length === 0) {
+      userSelectedRef.current = false;
       if (selectedId) setSelectedId(null);
       return;
     }
+    const livePolicy = policies.find(
+      (policy) => feedViewState(entries[policy.id]) === "live",
+    );
     if (!selectedId || !policies.some((policy) => policy.id === selectedId)) {
-      setSelectedId(policies[0].id);
+      setSelectedId((livePolicy ?? policies[0]).id);
+    } else if (
+      !userSelectedRef.current &&
+      livePolicy &&
+      selectedId !== livePolicy.id
+    ) {
+      setSelectedId(livePolicy.id);
     }
-  }, [policies, selectedId]);
+  }, [policies, entries, selectedId]);
 
   const selectedPolicy = useMemo(
     () =>
@@ -527,8 +789,21 @@ export function ConsoleApp() {
     setSseNonce((value) => value + 1);
   }, [refreshPolicy, selectedId]);
 
+  const openConsole = () => {
+    setTab("overview");
+    setActiveNav("console");
+    scrollToSection("console");
+  };
+
+  const openPolicies = () => {
+    setTab("overview");
+    setActiveNav("policies");
+    scrollToSection("policy-registry");
+  };
+
   const openReceipts = () => {
     setTab("receipt");
+    setActiveNav("receipts");
     scrollToSection("policy-detail");
   };
 
@@ -624,26 +899,56 @@ export function ConsoleApp() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => scrollToSection("console")}
-                  className="flex w-full items-center gap-2.5 rounded-xl bg-[#2a2a2a] px-3 py-2 text-sm font-medium text-white cursor-pointer"
+                  onClick={openConsole}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    activeNav === "console"
+                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                  )}
                 >
-                  <Layers className="h-4 w-4 text-[#d6adf2]" />
+                  <Layers
+                    className={cn(
+                      "h-4 w-4",
+                      activeNav === "console" ? "text-[#d6adf2]" : "",
+                    )}
+                  />
                   <span>Console</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => scrollToSection("policy-registry")}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#979797] hover:bg-white/[0.05] hover:text-white cursor-pointer"
+                  onClick={openPolicies}
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    activeNav === "policies"
+                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                  )}
                 >
-                  <Shield className="h-4 w-4" />
+                  <Shield
+                    className={cn(
+                      "h-4 w-4",
+                      activeNav === "policies" ? "text-[#d6adf2]" : "",
+                    )}
+                  />
                   <span>Policies</span>
                 </button>
                 <button
                   type="button"
                   onClick={openReceipts}
-                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#979797] hover:bg-white/[0.05] hover:text-white cursor-pointer"
+                  className={cn(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition-colors cursor-pointer",
+                    activeNav === "receipts"
+                      ? "bg-[#2a2a2a] text-white shadow-[inset_2px_0_0_#d6adf2]"
+                      : "text-[#979797] hover:bg-white/[0.05] hover:text-white",
+                  )}
                 >
-                  <SlidersHorizontal className="h-4 w-4" />
+                  <SlidersHorizontal
+                    className={cn(
+                      "h-4 w-4",
+                      activeNav === "receipts" ? "text-[#d6adf2]" : "",
+                    )}
+                  />
                   <span>Receipts</span>
                 </button>
               </div>
@@ -827,8 +1132,10 @@ export function ConsoleApp() {
                             entry={entries[policy.id]}
                             selected={policy.id === selectedId}
                             onSelect={() => {
+                              userSelectedRef.current = true;
                               setSelectedId(policy.id);
                               setTab("overview");
+                              setActiveNav("console");
                             }}
                           />
                         ))}
@@ -883,7 +1190,13 @@ export function ConsoleApp() {
 
                       <Tabs
                         value={tab}
-                        onValueChange={(value) => setTab(value as Tab)}
+                        onValueChange={(value) => {
+                          const next = value as Tab;
+                          setTab(next);
+                          setActiveNav(
+                            next === "receipt" ? "receipts" : "console",
+                          );
+                        }}
                       >
                         <TabsList aria-label="Policy detail views">
                           <TabsTrigger value="overview">Overview</TabsTrigger>
