@@ -190,11 +190,14 @@ describe("CoinGecko ingestion", () => {
 
   it("rejects scheduler intervals outside the supported timer range", () => {
     for (const intervalMs of [2_147_483_648, Number.POSITIVE_INFINITY, NaN]) {
-      const scheduler = new StewardScheduler({
-        intervalMs,
-        evaluate: () => undefined,
-      });
-      assert.throws(() => scheduler.start(), /Scheduler interval/);
+      assert.throws(
+        () =>
+          new StewardScheduler({
+            intervalMs,
+            evaluate: () => undefined,
+          }),
+        /Scheduler interval/,
+      );
     }
   });
 

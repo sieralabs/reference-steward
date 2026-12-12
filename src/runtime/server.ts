@@ -296,15 +296,6 @@ export async function startRuntime(
     fallback,
   });
 
-  try {
-    await listen(server, port, host);
-  } catch (error) {
-    store.close();
-    throw error;
-  }
-
-  const address = server.address() as AddressInfo;
-  const actualPort = address.port;
   const scheduler = new StewardScheduler({
     intervalMs: envInteger(env, "OUTBOX_DRAIN_INTERVAL_MS", 15_000),
     evaluate: () => {
@@ -317,6 +308,16 @@ export async function startRuntime(
     },
     onError: (error) => logger.error(`scheduler failed: ${messageOf(error)}`),
   });
+
+  try {
+    await listen(server, port, host);
+  } catch (error) {
+    store.close();
+    throw error;
+  }
+
+  const address = server.address() as AddressInfo;
+  const actualPort = address.port;
   scheduler.start();
   ingestion?.start();
   memoCoordinator?.anchorLatestPolicies();
