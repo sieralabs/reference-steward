@@ -334,6 +334,7 @@ export function DashboardClient() {
         usdcMint: order.usdcMint,
         amountUsdc: order.amountUsdc,
         orderId: order.orderId,
+        sessionToken,
       });
 
       const confirmRes = await fetch("/api/billing/confirm", {

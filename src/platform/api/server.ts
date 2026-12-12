@@ -42,6 +42,15 @@ import { signerMatchesBinding } from "../../runtime/admission";
 import { BILLING_PLAN_LIST, USDC_MAINNET_MINT } from "../billing/plans";
 import { BillingError, BillingService } from "../billing/service";
 
+const ALLOWED_BROWSER_RPC_METHODS = new Set([
+  "getLatestBlockhash",
+  "getTokenAccountBalance",
+  "sendTransaction",
+  "getSignatureStatuses",
+  "getFeeForMessage",
+  "getAccountInfo",
+]);
+
 export type RequestHandler = (
   request: IncomingMessage,
   response: ServerResponse,
@@ -107,15 +116,16 @@ export function createApiServer(
   const maxPolicies = Math.max(1, options.maxPolicies ?? 256);
   const now = (): Date => options.now?.() ?? new Date();
   const nextId = options.idFactory ?? (() => randomUUID());
+  const solanaRpcUrl =
+    options.solanaRpcUrl ??
+    process.env.SOLANA_RPC_URL ??
+    process.env.HELIUS_RPC_URL;
   const billing =
     options.billing ??
     new BillingService(store.rawDatabase(), {
       treasuryWallet:
         options.treasuryWallet ?? process.env.STEWARD_TREASURY_WALLET,
-      solanaRpcUrl:
-        options.solanaRpcUrl ??
-        process.env.SOLANA_RPC_URL ??
-        process.env.HELIUS_RPC_URL,
+      solanaRpcUrl,
       now,
     });
   const unsubscribe = store.subscribeRevisions((revision) =>
@@ -965,6 +975,41 @@ export function createApiServer(
           txSignature: body.txSignature,
         }),
       );
+      return;
+    }
+
+    if (pathname === "/api/billing/rpc") {
+      requireMethod(request, response, method, ["POST"]);
+      requireDashboardWallet(request);
+      const upstream = solanaRpcUrl?.trim();
+      if (!upstream) {
+        throw new HttpError(503, "solana RPC proxy is not configured");
+      }
+      const body = await readJsonBody(request, Math.min(maxBodyBytes, 65_536));
+      const rpcItems = Array.isArray(body) ? body : [body];
+      if (rpcItems.length === 0 || rpcItems.length > 10) {
+        throw new HttpError(400, "RPC batch must contain 1 to 10 requests");
+      }
+      for (const item of rpcItems) {
+        if (
+          !isRecord(item) ||
+          item.jsonrpc !== "2.0" ||
+          typeof item.method !== "string" ||
+          !ALLOWED_BROWSER_RPC_METHODS.has(item.method)
+        ) {
+          throw new HttpError(400, "unsupported Solana RPC method");
+        }
+      }
+      const rpcRes = await fetch(upstream, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const rpcJson = (await rpcRes.json().catch(() => null)) as unknown;
+      if (rpcJson === null) {
+        throw new HttpError(502, "upstream Solana RPC returned non-JSON body");
+      }
+      sendJson(request, response, rpcRes.status, rpcJson);
       return;
     }
 
