@@ -3,19 +3,19 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: {
-    default: "Reference Steward — Operator Console",
+    default: "Reference Steward — Verified Solana Market-Data Feeds",
     template: "%s · Reference Steward",
   },
   description:
-    "Operator console for exact-mint Solana market-data policies, monotonic feed revisions, evidence receipts, and downstream wallet and embed surfaces.",
+    "Autonomous exact-mint market-data steward for Solana — CoinGecko telemetry, N-pool corroboration, deterministic failover, and verifiable Memo audit receipts.",
   applicationName: "Reference Steward",
-  robots: { index: false, follow: false },
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#f7faf8",
+  themeColor: "#141414",
 };
 
 export default function RootLayout({
@@ -24,8 +24,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className="dark">
+      <body className="min-h-screen bg-[#1a1a1a] text-white antialiased selection:bg-[#d6adf2] selection:text-[#141414]">
+        {children}
+      </body>
     </html>
   );
 }

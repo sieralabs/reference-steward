@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { KeyRound, X } from "lucide-react";
 import type { ApiError, Policy } from "../lib/contracts";
 import { feedClient, toApiError } from "../lib/feed-client";
 import { ErrorNote, State } from "./ui";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
 
 type Mode = "create" | "edit";
 
@@ -174,9 +177,12 @@ export function PolicyEditor({
   }, [onClose]);
 
   return (
-    <div className="drawer-backdrop" onClick={onClose}>
+    <div
+      className="fixed inset-0 z-50 flex justify-end bg-black/75 backdrop-blur-sm"
+      onClick={onClose}
+    >
       <aside
-        className="drawer policy-editor"
+        className="relative h-full w-full max-w-[560px] overflow-y-auto border-l border-white/[0.1] bg-[#141414] p-6 text-white shadow-2xl"
         data-testid="policy-editor"
         role="dialog"
         aria-modal="true"
@@ -185,77 +191,114 @@ export function PolicyEditor({
       >
         <button
           type="button"
-          className="icon-button"
+          className="absolute right-5 top-5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/[0.1] bg-[#212121] text-[#dcdcdc] hover:bg-[#2a2a2a] hover:text-white cursor-pointer"
           onClick={onClose}
           aria-label="Close policy editor"
         >
-          ×
+          <X className="h-4 w-4" />
         </button>
-        <div className="eyebrow">Signed policy authoring</div>
-        <h2 id="policy-editor-title">
+
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#d6adf2]">
+          <KeyRound className="h-3.5 w-3.5" />
+          Signed policy authoring
+        </div>
+        <h2
+          id="policy-editor-title"
+          className="mt-1 text-2xl font-semibold tracking-tight text-white"
+        >
           {mode === "edit" ? "Edit policy" : "New policy"}
         </h2>
-        <p className="field-note">
+        <p className="mt-2 text-xs leading-relaxed text-[#979797]">
           This console does not hold signing keys. The backend verifies the
           Ed25519 signature over the exact policy payload and persists a new
           version; submission failures are shown below and are never reported as
           fake success.
         </p>
 
-        <label htmlFor="policy-json">Policy JSON</label>
-        <textarea
-          id="policy-json"
-          className="json-input"
-          rows={16}
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          spellCheck={false}
-        />
+        <div className="mt-5 space-y-4">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="policy-json"
+              className="block text-xs font-medium text-[#dcdcdc]"
+            >
+              Policy JSON
+            </label>
+            <textarea
+              id="policy-json"
+              className="w-full rounded-2xl border border-white/[0.12] bg-[#0d0d0d] p-3.5 font-mono text-xs text-[#dcdcdc] focus:outline-none focus:ring-2 focus:ring-[#007cf7]"
+              rows={15}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              spellCheck={false}
+            />
+          </div>
 
-        <label htmlFor="policy-signature">Operator signature</label>
-        <input
-          id="policy-signature"
-          className="text-input"
-          value={signature}
-          onChange={(event) => setSignature(event.target.value)}
-          placeholder="Signature over the submitted policy"
-          autoComplete="off"
-        />
+          <div className="space-y-1.5">
+            <label
+              htmlFor="policy-signature"
+              className="block text-xs font-medium text-[#dcdcdc]"
+            >
+              Operator signature
+            </label>
+            <Input
+              id="policy-signature"
+              className="font-mono text-xs bg-[#0d0d0d]"
+              value={signature}
+              onChange={(event) => setSignature(event.target.value)}
+              placeholder="Signature over the submitted policy"
+              autoComplete="off"
+            />
+          </div>
 
-        {issues.length > 0 ? (
-          <ul className="issue-list" role="alert">
-            {issues.map((issue) => (
-              <li key={issue}>{issue}</li>
-            ))}
-          </ul>
-        ) : null}
-        {message ? <p className="field-note">{message}</p> : null}
-        {error ? (
-          <ErrorNote error={error} onRetry={() => void submit()} />
-        ) : null}
+          {issues.length > 0 ? (
+            <ul
+              className="list-disc space-y-1 rounded-2xl border border-[#fd2f3b]/30 bg-[#fd2f3b]/10 py-3 pl-8 pr-4 text-xs text-[#ffc4c8]"
+              role="alert"
+            >
+              {issues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          ) : null}
 
-        <div className="button-row">
-          <button type="button" className="outline-button" onClick={validate}>
-            Validate draft
-          </button>
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => void submit()}
-            disabled={saving}
-          >
-            {saving ? "Submitting…" : "Submit signed policy"}
-          </button>
-          <button type="button" className="quiet-button" onClick={onClose}>
-            Cancel
-          </button>
+          {message ? (
+            <p className="rounded-xl border border-[#31cf76]/25 bg-[#31cf76]/10 px-3.5 py-2 text-xs text-[#85df9f]">
+              {message}
+            </p>
+          ) : null}
+
+          {error ? (
+            <ErrorNote error={error} onRetry={() => void submit()} />
+          ) : null}
+
+          <div className="flex flex-wrap items-center gap-2.5 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={validate}
+            >
+              Validate draft
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => void submit()}
+              disabled={saving}
+            >
+              {saving ? "Submitting…" : "Submit signed policy"}
+            </Button>
+            <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+              Cancel
+            </Button>
+          </div>
+
+          {saving ? (
+            <State kind="loading">
+              Waiting for the backend signing endpoint…
+            </State>
+          ) : null}
         </div>
-
-        {saving ? (
-          <State kind="loading">
-            Waiting for the backend signing endpoint…
-          </State>
-        ) : null}
       </aside>
     </div>
   );
