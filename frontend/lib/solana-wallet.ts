@@ -265,13 +265,23 @@ export async function sendMainnetUsdcUpgrade(input: {
   usdcMint: string;
   amountUsdc: number;
   orderId: string;
+  sessionToken?: string;
   rpcUrl?: string;
 }): Promise<string> {
+  const defaultOriginRpc =
+    typeof window !== "undefined"
+      ? `${window.location.origin}/api/billing/rpc`
+      : "https://api.mainnet-beta.solana.com";
   const rpcUrl =
     input.rpcUrl?.trim() ||
     process.env.NEXT_PUBLIC_SOLANA_RPC_URL ||
-    "https://api.mainnet-beta.solana.com";
-  const connection = new Connection(rpcUrl, "confirmed");
+    defaultOriginRpc;
+  const connection = new Connection(rpcUrl, {
+    commitment: "confirmed",
+    httpHeaders: input.sessionToken
+      ? { authorization: `Bearer ${input.sessionToken}` }
+      : undefined,
+  });
   const sender = new PublicKey(input.selection.account.address);
   const treasury = new PublicKey(input.treasuryWallet);
   const mint = new PublicKey(input.usdcMint);
@@ -361,13 +371,22 @@ export async function sendMainnetUsdcUpgrade(input: {
     skipPreflight: false,
     preflightCommitment: "confirmed",
   });
-  await connection.confirmTransaction(
-    {
-      signature,
-      blockhash: latest.blockhash,
-      lastValidBlockHeight: latest.lastValidBlockHeight,
-    },
-    "finalized",
+  // Poll via HTTP JSON-RPC instead of opening a WebSocket to wss://.../api/billing/rpc.
+  const deadline = Date.now() + 90_000;
+  while (Date.now() < deadline) {
+    const statuses = await connection.getSignatureStatuses([signature], {
+      searchTransactionHistory: true,
+    });
+    const status = statuses.value[0];
+    if (status?.err) {
+      throw new Error("Solana USDC transfer failed on-chain.");
+    }
+    if (status?.confirmationStatus === "finalized") {
+      return signature;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+  }
+  throw new Error(
+    `Timed out waiting for finalized confirmation of ${signature}.`,
   );
-  return signature;
 }

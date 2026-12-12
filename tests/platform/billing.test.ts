@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, randomBytes, sign } from "node:crypto";
+import { createServer } from "node:http";
 import { AddressInfo } from "node:net";
 import { describe, it } from "vitest";
 import {
@@ -266,6 +267,105 @@ describe("Billing, SIWS auth, and metered API", () => {
       assert.equal(afterRevoke.status, 401);
     } finally {
       await server.shutdown();
+      store.close();
+    }
+  });
+
+  it("proxies allowlisted Solana RPC methods for SIWS-authenticated users via POST /api/billing/rpc", async () => {
+    const mockRpc = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => {
+        body += String(chunk);
+      });
+      req.on("end", () => {
+        const parsed = JSON.parse(body) as { id: number; method: string };
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: parsed.id,
+            result: { context: { slot: 123 }, value: { blockhash: "mock" } },
+          }),
+        );
+      });
+    });
+    await new Promise<void>((resolve) =>
+      mockRpc.listen(0, "127.0.0.1", () => resolve()),
+    );
+    const rpcAddr = mockRpc.address() as AddressInfo;
+    const store = new PlatformStore({ path: ":memory:" });
+    const server = createApiServer(store, {
+      solanaRpcUrl: `http://127.0.0.1:${rpcAddr.port}`,
+    });
+    const baseUrl = await listenServer(server);
+
+    try {
+      const { wallet, signUtf8 } = createSolanaWallet();
+      const ch = (await (
+        await fetch(`${baseUrl}/api/dashboard/challenge`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ wallet }),
+        })
+      ).json()) as { nonce: string; message: string };
+      const verified = (await (
+        await fetch(`${baseUrl}/api/dashboard/verify`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            wallet,
+            nonce: ch.nonce,
+            signature: signUtf8(ch.message),
+          }),
+        })
+      ).json()) as { sessionToken: string };
+
+      const unauthRes = await fetch(`${baseUrl}/api/billing/rpc`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getLatestBlockhash",
+        }),
+      });
+      assert.equal(unauthRes.status, 401);
+
+      const disallowedRes = await fetch(`${baseUrl}/api/billing/rpc`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${verified.sessionToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 2,
+          method: "getSignaturesForAddress",
+        }),
+      });
+      assert.equal(disallowedRes.status, 400);
+
+      const okRes = await fetch(`${baseUrl}/api/billing/rpc`, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${verified.sessionToken}`,
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 3,
+          method: "getLatestBlockhash",
+          params: [{ commitment: "confirmed" }],
+        }),
+      });
+      assert.equal(okRes.status, 200);
+      const okJson = (await okRes.json()) as {
+        result: { value: { blockhash: string } };
+      };
+      assert.equal(okJson.result.value.blockhash, "mock");
+    } finally {
+      await server.shutdown();
+      await new Promise<void>((resolve) => mockRpc.close(() => resolve()));
       store.close();
     }
   });
