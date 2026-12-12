@@ -1,14 +1,18 @@
+import { createPrivateKey, createPublicKey, KeyObject } from "node:crypto";
 import { PlatformStore } from "../platform/db/store";
 import { OutboxService } from "../platform/outbox/service";
 import {
   fixturePolicySignature,
   FIXTURE_SIGNER_PUBLIC_KEY,
+  signPolicyPayload,
 } from "../platform/api/signature";
 import { Decision, Policy } from "../platform/types";
 import { WATCHED_POLICIES } from "./manifest";
 
 export interface SeedOptions {
   fixtureSignerSecret?: string;
+  /** Optional Ed25519 PKCS#8 PEM private key for signing seeded policies instead of fixture-signer. */
+  operatorPrivateKeyPem?: string;
   /** Also record a fail-closed bootstrap revision so the console has a feed. */
   seedFeed?: boolean;
   now?: Date;
@@ -26,11 +30,26 @@ export interface SeedManifestResult {
   createdRevisions: number;
 }
 
+function ed25519SignerFromPem(pem: string): {
+  signerPublicKey: string;
+  privateKey: KeyObject;
+} {
+  const privateKey = createPrivateKey(pem);
+  const spki = createPublicKey(privateKey).export({
+    format: "der",
+    type: "spki",
+  });
+  const raw = spki.length === 44 ? spki.subarray(12) : spki;
+  return {
+    signerPublicKey: `ed25519:${raw.toString("hex")}`,
+    privateKey,
+  };
+}
+
 /**
- * Demo-only seeding. The caller must gate this behind SEED_DEMO=1. Policies
- * come from the bundled watched-pool manifest and are signed with the
- * explicitly enabled fixture signer. Bootstrap revisions are `unavailable`
- * with no active pool: seeding never fabricates live market data.
+ * Demo/manifest policy seeding gated behind SEED_DEMO=1. When an Ed25519
+ * operator key is supplied (`operatorPrivateKeyPem`), policies carry real
+ * verifiable Ed25519 signatures; otherwise the local fixture signer is used.
  */
 export function seedDemoPolicies(
   store: PlatformStore,
@@ -41,6 +60,9 @@ export function seedDemoPolicies(
   let createdPolicies = 0;
   let createdRevisions = 0;
   const now = (options.now ?? new Date()).toISOString();
+  const operatorSigner = options.operatorPrivateKeyPem?.trim()
+    ? ed25519SignerFromPem(options.operatorPrivateKeyPem)
+    : undefined;
 
   // A previous process may have committed an outbox row and crashed before
   // draining it. Apply that row before deciding whether a bootstrap is needed;
@@ -49,6 +71,13 @@ export function seedDemoPolicies(
   outbox.drain(now);
 
   for (const definition of WATCHED_POLICIES) {
+    const existing = store.getPolicy(definition.id);
+    const upgradeFromFixture = Boolean(
+      operatorSigner &&
+      existing &&
+      existing.signerPublicKey === FIXTURE_SIGNER_PUBLIC_KEY,
+    );
+    const targetVersion = upgradeFromFixture ? existing!.version + 1 : 1;
     const policy: Policy = {
       id: definition.id,
       name: definition.name,
@@ -60,22 +89,21 @@ export function seedDemoPolicies(
       hysteresisWindow: definition.hysteresisWindow,
       maxObservationAgeMs: definition.maxObservationAgeMs,
       holdAfterFailures: definition.holdAfterFailures,
-      signerPublicKey: FIXTURE_SIGNER_PUBLIC_KEY,
-      version: 1,
+      signerPublicKey:
+        operatorSigner?.signerPublicKey ?? FIXTURE_SIGNER_PUBLIC_KEY,
+      version: targetVersion,
       signature: "",
     };
-    policy.signature = fixturePolicySignature(
-      policy,
-      options.fixtureSignerSecret,
-    );
+    policy.signature = operatorSigner
+      ? signPolicyPayload(policy, operatorSigner.privateKey)
+      : fixturePolicySignature(policy, options.fixtureSignerSecret);
 
-    const existing = store.getPolicy(policy.id);
     if (!existing) {
       store.putPolicy(policy);
       createdPolicies += 1;
-    } else if (existing.version === 1) {
-      // Re-running the demo with the same signer is idempotent. A retained
-      // operator version always wins over demo seeding.
+    } else if (existing.version === 1 || upgradeFromFixture) {
+      // Re-running the demo with the same signer is idempotent, and upgrading
+      // a fixture-signed row to an operator Ed25519 signer is clean.
       try {
         store.putPolicy(policy);
       } catch {

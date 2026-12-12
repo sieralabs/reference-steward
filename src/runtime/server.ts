@@ -74,17 +74,24 @@ export async function startRuntime(
   const engine = createBackendPolicyEngine();
   const seedDemo = options.seedDemo ?? envFlag(env, "SEED_DEMO");
   const fixtureSignerSecret = env.STEWARD_FIXTURE_SIGNER_SECRET;
+  const operatorPrivateKeyPem =
+    env.STEWARD_OPERATOR_PRIVATE_KEY?.replace(/\\n/g, "\n").trim() || undefined;
+  const hasOperatorSigner = Boolean(operatorPrivateKeyPem);
   const allowFixtureSigner =
-    seedDemo ||
-    (envFlag(env, "STEWARD_ALLOW_FIXTURE_SIGNER") &&
-      env.NODE_ENV !== "production");
+    !hasOperatorSigner &&
+    (seedDemo ||
+      (envFlag(env, "STEWARD_ALLOW_FIXTURE_SIGNER") &&
+        env.NODE_ENV !== "production"));
 
   let seeded = false;
   if (seedDemo) {
-    const result = seedDemoPolicies(store, { fixtureSignerSecret });
+    const result = seedDemoPolicies(store, {
+      fixtureSignerSecret,
+      operatorPrivateKeyPem,
+    });
     seeded = result.createdPolicies > 0 || result.createdRevisions > 0;
     logger.info(
-      `demo seed applied (${result.createdPolicies} new policies, ${result.createdRevisions} bootstrap revisions)`,
+      `demo seed applied (${result.createdPolicies} new policies, ${result.createdRevisions} bootstrap revisions, signer: ${hasOperatorSigner ? "ed25519" : "fixture"})`,
     );
   }
 
@@ -222,7 +229,7 @@ export async function startRuntime(
     adminToken: env.STEWARD_ADMIN_TOKEN,
     allowFixtureSigner,
     fixtureSignerSecret,
-    fixtureOnly: seedDemo || allowFixtureSigner,
+    fixtureOnly: !hasOperatorSigner && (seedDemo || allowFixtureSigner),
     frontendAvailable: Boolean(nextHandler),
     heartbeatMs: envInteger(env, "SSE_HEARTBEAT_MS", 20_000),
     ...(ingestionPolicySigners.size > 0
