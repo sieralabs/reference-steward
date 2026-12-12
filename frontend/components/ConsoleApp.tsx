@@ -849,6 +849,9 @@ export function ConsoleApp() {
   const liveCount = policies.filter(
     (policy) => feedViewState(entries[policy.id]) === "live",
   ).length;
+  const feedsLoading =
+    loading ||
+    policies.some((policy) => feedViewState(entries[policy.id]) === "loading");
   const attentionCount = policies.filter((policy) => {
     const state = feedViewState(entries[policy.id]);
     return state === "unavailable" || state === "error";
@@ -868,13 +871,13 @@ export function ConsoleApp() {
       <LandingHeader
         liveCount={liveCount}
         totalCount={policies.length}
-        loading={loading}
+        loading={feedsLoading}
       />
 
       <HeroSection
         policiesCount={policies.length}
         liveCount={liveCount}
-        loading={loading}
+        loading={feedsLoading}
       />
 
       <main
@@ -1155,15 +1158,23 @@ export function ConsoleApp() {
                       <Metric
                         label="Feeds live"
                         value={
-                          <>
-                            {liveCount}
-                            <em className="not-italic text-sm font-normal text-[#979797]">
-                              {" "}
-                              / {policies.length}
-                            </em>
-                          </>
+                          feedsLoading ? (
+                            "—"
+                          ) : (
+                            <>
+                              {liveCount}
+                              <em className="not-italic text-sm font-normal text-[#979797]">
+                                {" "}
+                                / {policies.length}
+                              </em>
+                            </>
+                          )
                         }
-                        detail="Current approved state"
+                        detail={
+                          feedsLoading
+                            ? "Checking feeds…"
+                            : "Current approved state"
+                        }
                       />
                       <Metric
                         label="Needs attention"
@@ -1461,7 +1472,11 @@ export function ConsoleApp() {
 
       <GuardrailsSection />
       <PricingSection />
-      <FaqAndFooter liveCount={liveCount} totalCount={policies.length} />
+      <FaqAndFooter
+        liveCount={liveCount}
+        totalCount={policies.length}
+        loading={feedsLoading}
+      />
 
       {drawer && selectedPolicy ? (
         <LineageDrawer
