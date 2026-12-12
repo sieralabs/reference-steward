@@ -103,21 +103,27 @@ paths:
               description: Observation payload; canonical form is an object with an observations array, while a single observation object or array is also accepted
               anyOf:
                 - type: object
+                  required:
+                    - observation
                   properties:
                     observation:
-                      type: object
-                      description: One pool observation
+                      $ref: "#/components/schemas/SimulationObservation"
+                - type: object
+                  required:
+                    - observations
+                  properties:
                     observations:
                       type: array
                       minItems: 1
                       maxItems: 500
                       items:
-                        type: object
+                        $ref: "#/components/schemas/SimulationObservation"
+                - $ref: "#/components/schemas/SimulationObservation"
                 - type: array
                   minItems: 1
                   maxItems: 500
                   items:
-                    type: object
+                    $ref: "#/components/schemas/SimulationObservation"
       responses:
         "200":
           description: Resulting decision action without mutating durable state
@@ -181,6 +187,62 @@ paths:
       responses:
         "200":
           description: Plain-text llms.txt reference
+components:
+  schemas:
+    SimulationObservation:
+      type: object
+      required:
+        - id
+        - baseMint
+        - quoteMint
+        - poolAddress
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 256
+        network:
+          type: string
+          enum:
+            - solana
+          default: solana
+        baseMint:
+          type: string
+          minLength: 1
+          maxLength: 256
+        quoteMint:
+          type: string
+          minLength: 1
+          maxLength: 256
+        poolAddress:
+          type: string
+          minLength: 1
+          maxLength: 256
+        dex:
+          type: string
+          maxLength: 64
+          default: unknown
+        source:
+          type: string
+          maxLength: 64
+          default: captured
+        fetchedAt:
+          type: string
+          format: date-time
+        priceUsd:
+          type: number
+        completeCandles:
+          type: integer
+          minimum: 0
+          maximum: 500
+        trades:
+          type: array
+          items:
+            type: object
+        candles:
+          type: array
+          items:
+            type: object
 `;
 
 export const LLMS_TXT = `# Reference Steward

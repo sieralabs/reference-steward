@@ -402,6 +402,10 @@ describe("platform API", () => {
     assert.match(openapiText, /\/policies\/\{id\}\/simulate:/);
     assert.match(openapiText, /requestBody:/);
     assert.match(openapiText, /name: observation\n\s+in: query/);
+    assert.match(
+      openapiText,
+      /SimulationObservation:\n\s+type: object\n\s+required:\n\s+- id\n\s+- baseMint\n\s+- quoteMint\n\s+- poolAddress/,
+    );
     assert.doesNotMatch(openapiText, /\/feed\/\{id\}\/simulate:/);
     assert.doesNotMatch(openapiText, /\/v1\//);
 
