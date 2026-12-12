@@ -347,17 +347,6 @@ export function SdkMcpTutorial() {
               title="typescript · simulator dry-run"
               code={SIMULATOR_CODE}
             />
-            <div className="rounded-2xl border border-[#ff9412]/25 bg-[#ff9412]/[0.08] px-4 py-3 text-sm leading-relaxed text-[#ffd7a3]">
-              Route note: <code className="font-mono">openapi.yaml</code>{" "}
-              currently labels the simulator as{" "}
-              <code className="font-mono">/feed/{"{id}"}/simulate</code>, but
-              that route returns 404 on the live service. The SDK and MCP server
-              call the real implemented route,{" "}
-              <code className="font-mono">
-                POST /policies/{"{id}"}/simulate
-              </code>
-              .
-            </div>
           </StepCard>
 
           <StepCard

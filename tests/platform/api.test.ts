@@ -399,6 +399,9 @@ describe("platform API", () => {
     const openapiText = await openapiRes.text();
     assert.match(openapiText, /^openapi: 3\.1\.0/m);
     assert.match(openapiText, /\/feed\/\{id\}:/);
+    assert.match(openapiText, /\/policies\/\{id\}\/simulate:/);
+    assert.doesNotMatch(openapiText, /\/feed\/\{id\}\/simulate:/);
+    assert.doesNotMatch(openapiText, /\/v1\//);
 
     const llmsRes = await fetch(`${baseUrl}/llms.txt`);
     assert.equal(llmsRes.status, 200);
@@ -406,6 +409,9 @@ describe("platform API", () => {
     const llmsText = await llmsRes.text();
     assert.match(llmsText, /# Reference Steward/);
     assert.match(llmsText, /\/openapi\.yaml/);
+    assert.match(llmsText, /POST \/policies\/\{id\}\/simulate/);
+    assert.doesNotMatch(llmsText, /\/feed\/\{id\}\/simulate/);
+    assert.doesNotMatch(llmsText, /\/v1\//);
 
     const headRes = await fetch(`${baseUrl}/openapi.yaml`, { method: "HEAD" });
     assert.equal(headRes.status, 200);

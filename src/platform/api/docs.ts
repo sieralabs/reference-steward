@@ -80,7 +80,7 @@ paths:
       responses:
         "200":
           description: Ordered list of decisions and revisions
-  /feed/{id}/simulate:
+  /policies/{id}/simulate:
     post:
       summary: Dry-run a synthetic pool observation against policy guardrails
       parameters:
@@ -176,7 +176,7 @@ Reference Steward watches approved Solana liquidity pools via CoinGecko Pro Onch
 - \`POST /policies\` — Submit a newly versioned Ed25519-signed policy draft.
 - \`GET /feed/{id}\` — Latest feed revision (\`status\`, \`priceUsd\`, \`activePoolAddress\`, \`evidenceHash\`, \`signature\`).
 - \`GET /feed/{id}/history\` — Revision & decision history.
-- \`POST /feed/{id}/simulate\` — Non-mutating guardrail dry-run simulator.
+- \`POST /policies/{id}/simulate\` — Non-mutating guardrail dry-run simulator.
 - \`GET /receipt/latest\` — Latest evidence receipt (supports optional \`?policyId=\`) + Solana Devnet Memo proof.
 - \`GET /receipt/{id}\` — Cryptographic evidence bundle + Solana Devnet Memo transaction signature & explorer URL.
 - \`GET /lineage/{id}\` — Full lineage from CoinGecko pool observations -> decision -> signed revision -> Devnet Memo receipt.
