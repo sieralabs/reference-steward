@@ -85,3 +85,4 @@ Follow [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md). The systemd unit runs the absol
 2026-12-12 23:57 WIB — [llms] — documented @sieralabssteward/sdk installation and one-line client usage in llms.txt — passed.
 2026-12-12 23:57 WIB — [verification] — verified tests, build, local health and sdk-mcp endpoints, and clean-clone workspace commands — passed.
 2026-12-13 00:05 WIB — [health] — tightened the provider status callback contract to require the documented provider identifier — passed.
+2026-12-13 00:13 WIB — [health] — constrained the provider status callback identifier to the documented CoinGecko provider — passed.

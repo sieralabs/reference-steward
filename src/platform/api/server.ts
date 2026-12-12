@@ -62,7 +62,7 @@ export interface ApiLogger {
 
 export interface ProviderHealthStatus {
   enabled: boolean;
-  name: string;
+  name: "coingecko";
 }
 
 export interface ApiServerOptions {
