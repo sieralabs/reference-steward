@@ -4,7 +4,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { z } from "zod";
 
-import { ReferenceStewardClient } from "@reference-steward/sdk";
+import { ReferenceStewardClient } from "@sieralabssteward/sdk";
 
 const client = new ReferenceStewardClient({
   baseUrl: process.env.REFERENCE_STEWARD_BASE_URL,

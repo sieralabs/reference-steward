@@ -1,5 +1,5 @@
 {
-  "name": "@reference-steward/sdk",
+  "name": "@sieralabssteward/sdk",
   "version": "0.1.0",
   "description": "Typed TypeScript client for the public Reference Steward API",
   "license": "MIT",

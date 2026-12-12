@@ -14,21 +14,21 @@ It wraps only operations that exist in the deployed service:
 
 ## Install
 
-Once the package is published to npm, install it in your application:
+Install the published SDK directly from npm:
 
 ```bash
-npm install @reference-steward/sdk
+npm install @sieralabssteward/sdk
 ```
 
 The SDK has no runtime dependencies. Node.js 22+ is required.
 
-Until publication, or to work from the repository instead of the published npm package, build and install the local package:
+To work from the repository instead of the published npm package, build and install the local package:
 
 ```bash
 git clone https://github.com/sieralabs/reference-steward.git
 cd reference-steward
 pnpm install --frozen-lockfile
-pnpm --filter @reference-steward/sdk build
+pnpm --filter @sieralabssteward/sdk build
 
 # from your application
 npm install /path/to/reference-steward/packages/sdk
@@ -37,7 +37,7 @@ npm install /path/to/reference-steward/packages/sdk
 ## Quickstart
 
 ```ts
-import { ReferenceStewardClient } from "@reference-steward/sdk";
+import { ReferenceStewardClient } from "@sieralabssteward/sdk";
 
 const client = new ReferenceStewardClient({
   baseUrl: "https://steward.sieralabs.com",
@@ -68,7 +68,7 @@ console.log(`receipt ${receipt.id}: memo ${receipt.memoStatus}`);
 `simulate` sends synthetic observations to the live guardrail engine without mutating durable feed state. Use the exact mints and an approved pool from the signed policy:
 
 ```ts
-import { ReferenceStewardClient } from "@reference-steward/sdk";
+import { ReferenceStewardClient } from "@sieralabssteward/sdk";
 
 const client = new ReferenceStewardClient();
 const policy = await client
@@ -113,7 +113,7 @@ Non-2xx responses throw `ReferenceStewardApiError` with `status`, `statusText`, 
 import {
   ReferenceStewardApiError,
   ReferenceStewardClient,
-} from "@reference-steward/sdk";
+} from "@sieralabssteward/sdk";
 
 try {
   await new ReferenceStewardClient().getFeed("missing-policy");
