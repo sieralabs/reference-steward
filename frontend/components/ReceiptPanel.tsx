@@ -8,7 +8,6 @@ import { formatTimestamp, isAbsoluteHttpUrl, short } from "../lib/format";
 import { Attribution, ErrorNote, State } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
-import { Card } from "./ui/card";
 
 function memoCopy(status: Receipt["memoStatus"]): {
   title: string;
@@ -75,7 +74,7 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
   const copy = receipt ? memoCopy(receipt.memoStatus) : null;
 
   return (
-    <Card className="p-5 bg-[#1b1b1b]" data-testid="receipt-view">
+    <section className="space-y-4" data-testid="receipt-view">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/[0.06]">
         <span className="text-sm font-semibold text-white">
           Receipt verification
@@ -255,6 +254,6 @@ export function ReceiptPanel({ policy }: { policy: Policy }) {
           </State>
         )}
       </div>
-    </Card>
+    </section>
   );
 }
