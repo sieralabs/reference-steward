@@ -155,10 +155,11 @@ Metered requests accept `x-api-key: stwd_live_...` and emit `x-steward-tier`, `x
 
 ## TypeScript SDK & MCP Server
 
-Install the published SDK directly from npm:
+Install the published SDK or run the published stdio MCP server directly from npm:
 
 ```bash
 npm install @sieralabssteward/sdk
+npx -y @sieralabssteward/mcp
 ```
 
 ```ts

@@ -1,6 +1,6 @@
 {
   "name": "@sieralabssteward/sdk",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Typed TypeScript client for the public Reference Steward API",
   "license": "MIT",
   "type": "module",
