@@ -1,8 +1,7 @@
-<div align="center">
+https://github.com/user-attachments/assets/98743aa8-36e4-40b5-9f03-4cb61001fe73
+<p align="center">Also on YouTube: <a href="https://youtu.be/mq4J6p1vn5M">https://youtu.be/mq4J6p1vn5M</a></p>
 
-<a href="https://steward.sieralabs.com">
-  <img src="docs/screenshots/01-hero-steward.png" alt="Reference Steward — Exact-Mint Solana Market-Data Steward" width="100%" />
-</a>
+<div align="center">
 
 <h1>Reference Steward</h1>
 
@@ -226,3 +225,4 @@ pnpm test:e2e
 ---
 
 MIT — See [`LICENSE`](LICENSE). Built by **SIERA Labs**.
+
