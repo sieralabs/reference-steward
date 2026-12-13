@@ -72,6 +72,11 @@ const SIMULATOR_CODE = [
   "console.log(`${decision.action}: ${decision.reason}`);",
 ].join("\n");
 
+const MCP_NPM_INSTALL_COMMANDS = [
+  "npm install -g @sieralabssteward/mcp",
+  "npx -y @sieralabssteward/mcp",
+].join("\n");
+
 const MCP_RUN_COMMAND =
   "node /absolute/path/to/reference-steward/packages/mcp/dist/index.js";
 
@@ -79,10 +84,8 @@ const MCP_CONFIG = [
   "{",
   '  "mcpServers": {',
   '    "reference-steward": {',
-  '      "command": "node",',
-  '      "args": [',
-  '        "/absolute/path/to/reference-steward/packages/mcp/dist/index.js"',
-  "      ],",
+  '      "command": "npx",',
+  '      "args": ["-y", "@sieralabssteward/mcp"],',
   '      "env": {',
   '        "REFERENCE_STEWARD_BASE_URL": "https://steward.sieralabs.com"',
   "      }",
@@ -367,19 +370,27 @@ export function SdkMcpTutorial() {
             title="Run the stdio MCP server"
           >
             <p className="text-sm leading-relaxed text-[#979797]">
-              After building both workspace packages, start the MCP server over
-              stdio from your MCP client. It defaults to the live public
-              service; optional metered access uses{" "}
+              Install or run the published{" "}
+              <code className="font-mono text-[#dcdcdc]">
+                @sieralabssteward/mcp
+              </code>{" "}
+              package directly from npm, or build both workspace packages and
+              run from source below. It defaults to the live public service;
+              optional metered access uses{" "}
               <code className="font-mono text-[#dcdcdc]">
                 REFERENCE_STEWARD_API_KEY
               </code>
               .
             </p>
             <CodeBlock
-              title="terminal · run mcp server"
-              code={MCP_RUN_COMMAND}
+              title="terminal · install & run published mcp"
+              code={MCP_NPM_INSTALL_COMMANDS}
             />
             <CodeBlock title="json · mcp client config" code={MCP_CONFIG} />
+            <CodeBlock
+              title="terminal · run local mcp source build"
+              code={MCP_RUN_COMMAND}
+            />
             <ReferenceTable
               caption="MCP tools · one-line reference"
               rows={MCP_TOOLS}

@@ -1,8 +1,15 @@
-# Reference Steward MCP server
+# @sieralabssteward/mcp
 
-Stdio MCP server exposing the public Reference Steward read operations and non-mutating simulator through MCP tools. It uses `@sieralabssteward/sdk` and defaults to the live service at `https://steward.sieralabs.com`.
+Stdio MCP server exposing the public Reference Steward read operations and non-mutating simulator through MCP tools. Published on npm (`@sieralabssteward/mcp`), powered by `@sieralabssteward/sdk`, and defaulting to the live service at `https://steward.sieralabs.com`.
 
-## Build and run
+## Install & run from npm
+
+```bash
+npm install -g @sieralabssteward/mcp
+npx -y @sieralabssteward/mcp
+```
+
+## Build from source
 
 ```bash
 git clone https://github.com/sieralabs/reference-steward.git
@@ -22,10 +29,8 @@ The server communicates over stdio; run it from an MCP client rather than as a s
 {
   "mcpServers": {
     "reference-steward": {
-      "command": "node",
-      "args": [
-        "/absolute/path/to/reference-steward/packages/mcp/dist/index.js"
-      ],
+      "command": "npx",
+      "args": ["-y", "@sieralabssteward/mcp"],
       "env": {
         "REFERENCE_STEWARD_BASE_URL": "https://steward.sieralabs.com"
       }
