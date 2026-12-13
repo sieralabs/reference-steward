@@ -22,3 +22,4 @@ artifacts/*
 !artifacts/e2e/
 !artifacts/e2e/.gitkeep
 !artifacts/e2e/**
+RUNBOOK.md
