@@ -118,16 +118,14 @@ export function LandingHeader({
               <span
                 className={cn(
                   "h-1.5 w-1.5 rounded-full",
-                  loading && totalCount === 0
+                  loading
                     ? "bg-[#979797]"
                     : liveCount > 0
                       ? "bg-[#31cf76]"
                       : "bg-[#ff9412]",
                 )}
               />
-              {loading && totalCount === 0
-                ? "Loading feeds…"
-                : `${liveCount}/${totalCount} live`}
+              {loading ? "Loading feeds…" : `${liveCount}/${totalCount} live`}
             </span>
             <Button
               size="sm"
@@ -261,7 +259,7 @@ export function HeroSection({
           <span>Exact-Mint Solana Price Feeds</span>
           <span className="hidden sm:inline text-[#6a6a6a]">·</span>
           <span className="font-mono text-[#d6adf2] tabular-nums">
-            {loading && policiesCount === 0
+            {loading
               ? "Syncing policy feeds…"
               : `${liveCount}/${policiesCount} feeds corroborated`}
           </span>
