@@ -29,9 +29,11 @@ import {
   GuardrailsSection,
   HeroSection,
   LandingHeader,
+  OPEN_POLICIES_EVENT,
   PricingSection,
 } from "./LandingSections";
 import { LineageDrawer } from "./LineageDrawer";
+import { MobileBottomNav } from "./MobileBottomNav";
 import { PolicyEditor } from "./PolicyEditor";
 import { ReceiptPanel } from "./ReceiptPanel";
 import { SharedRevision } from "./SharedRevision";
@@ -888,6 +890,27 @@ export function ConsoleApp() {
     setActiveNav("receipts");
   };
 
+  useEffect(() => {
+    const activatePolicies = () => {
+      setActiveNav("policies");
+      document
+        .getElementById("console")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    const syncPoliciesHash = () => {
+      if (window.location.hash === "#policy-registry") {
+        activatePolicies();
+      }
+    };
+    syncPoliciesHash();
+    window.addEventListener("hashchange", syncPoliciesHash);
+    window.addEventListener(OPEN_POLICIES_EVENT, activatePolicies);
+    return () => {
+      window.removeEventListener("hashchange", syncPoliciesHash);
+      window.removeEventListener(OPEN_POLICIES_EVENT, activatePolicies);
+    };
+  }, []);
+
   const liveCount = policies.filter(
     (policy) => feedViewState(entries[policy.id]) === "live",
   ).length;
@@ -1537,6 +1560,8 @@ export function ConsoleApp() {
           }}
         />
       ) : null}
+
+      <MobileBottomNav />
     </div>
   );
 }

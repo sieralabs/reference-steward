@@ -22,7 +22,9 @@ import {
   type StandardWalletLike,
   type WalletSelection,
 } from "../lib/solana-wallet";
-import { BrandTile, SponsorBadgesStrip } from "./LandingSections";
+import { SponsorBadgesStrip } from "./LandingSections";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { SubpageHeader } from "./SubpageHeader";
 import { State } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -401,30 +403,18 @@ export function DashboardClient() {
 
   return (
     <div className="min-h-screen bg-[#1a1a1a] text-white">
-      <header className="border-b border-white/[0.08] bg-[#141414]">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-10">
-          <a
-            href="/"
-            className="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-white"
-          >
-            <BrandTile size={28} />
-            <span>Reference Steward</span>
-            <Badge variant="lavender">Developer Console</Badge>
-          </a>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" asChild>
-              <a href="/">← Back to Operator Console</a>
+      <SubpageHeader
+        badge="Developer Console"
+        actions={
+          sessionToken ? (
+            <Button variant="ghost" size="sm" onClick={signOut}>
+              <LogOut className="h-3.5 w-3.5" /> Sign out
             </Button>
-            {sessionToken ? (
-              <Button variant="ghost" size="sm" onClick={signOut}>
-                <LogOut className="h-3.5 w-3.5" /> Sign out
-              </Button>
-            ) : null}
-          </div>
-        </div>
-      </header>
+          ) : null
+        }
+      />
 
-      <main className="mx-auto max-w-[1280px] space-y-6 px-4 py-10 sm:px-6 lg:px-10">
+      <main className="mx-auto max-w-[1280px] space-y-6 px-4 pt-10 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-10 md:pb-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-[#d6adf2]">
@@ -826,6 +816,8 @@ export function DashboardClient() {
           ) : null}
         </Card>
       </main>
+
+      <MobileBottomNav />
     </div>
   );
 }

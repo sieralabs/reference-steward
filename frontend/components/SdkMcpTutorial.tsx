@@ -1,5 +1,6 @@
 import { Package, Plug, ShieldCheck, Terminal } from "lucide-react";
-import { BrandTile } from "./LandingSections";
+import { MobileBottomNav } from "./MobileBottomNav";
+import { SubpageHeader } from "./SubpageHeader";
 import { CopyButton } from "./ui";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -240,23 +241,9 @@ function ReferenceTable({
 export function SdkMcpTutorial() {
   return (
     <div className="min-h-screen bg-[#1a1a1a] text-white">
-      <header className="border-b border-white/[0.08] bg-[#141414]">
-        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-6 lg:px-10">
-          <a
-            href="/"
-            className="inline-flex items-center gap-2.5 text-base font-semibold tracking-tight text-white"
-          >
-            <BrandTile size={28} />
-            <span>Reference Steward</span>
-            <Badge variant="lavender">SDK + MCP</Badge>
-          </a>
-          <Button variant="outline" size="sm" asChild>
-            <a href="/">← Back to Operator Console</a>
-          </Button>
-        </div>
-      </header>
+      <SubpageHeader badge="SDK + MCP" />
 
-      <main className="mx-auto max-w-[1280px] px-4 py-10 sm:px-6 lg:px-10 lg:py-14">
+      <main className="mx-auto max-w-[1280px] px-4 pt-10 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-10 lg:py-14">
         <section className="max-w-3xl">
           <Badge variant="lavender">Developer Tutorial</Badge>
           <h1 className="mt-4 text-[clamp(2.4rem,5vw,4.5rem)] font-medium leading-[1.01] tracking-[-0.045em] text-white">
@@ -410,6 +397,12 @@ export function SdkMcpTutorial() {
             <Button asChild>
               <a href="/">Open operator console</a>
             </Button>
+            <Button variant="secondary" asChild>
+              <a href="/docs">Technical handbook</a>
+            </Button>
+            <Button variant="outline" asChild>
+              <a href="/api/docs">Swagger UI</a>
+            </Button>
             <Button variant="outline" asChild>
               <a href="/openapi.yaml" target="_blank" rel="noreferrer noopener">
                 OpenAPI YAML
@@ -423,6 +416,8 @@ export function SdkMcpTutorial() {
           </div>
         </section>
       </main>
+
+      <MobileBottomNav />
     </div>
   );
 }

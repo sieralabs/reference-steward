@@ -467,5 +467,39 @@ describe("platform API", () => {
 
     const headRes = await fetch(`${baseUrl}/openapi.yaml`, { method: "HEAD" });
     assert.equal(headRes.status, 200);
+
+    const swaggerRes = await fetch(`${baseUrl}/api/docs`);
+    assert.equal(swaggerRes.status, 200);
+    assert.match(swaggerRes.headers.get("content-type") ?? "", /text\/html/);
+    const swaggerHtml = await swaggerRes.text();
+    assert.match(swaggerHtml, /SwaggerUIBundle/);
+    assert.match(swaggerHtml, /url: "\/api\/docs\/json"/);
+    assert.doesNotMatch(swaggerHtml, /\/feed\/\{id\}\/simulate/);
+
+    const openApiJsonRes = await fetch(`${baseUrl}/api/docs/json`);
+    assert.equal(openApiJsonRes.status, 200);
+    assert.match(
+      openApiJsonRes.headers.get("content-type") ?? "",
+      /application\/json/,
+    );
+    const openApiJson = (await openApiJsonRes.json()) as {
+      openapi: string;
+      paths: Record<string, Record<string, Record<string, unknown>>>;
+    };
+    assert.equal(openApiJson.openapi, "3.0.3");
+    assert.ok(openApiJson.paths["/health"]);
+    assert.ok(openApiJson.paths["/policies/{id}/simulate"]);
+    assert.ok(openApiJson.paths["/api/docs"]);
+    assert.ok(openApiJson.paths["/api/docs/json"]);
+    assert.equal(openApiJson.paths["/feed/{id}/simulate"], undefined);
+    assert.ok(Array.isArray(openApiJson.paths["/feed/{id}"].get.security));
+    assert.ok(openApiJson.paths["/policies/{id}/simulate"].post.requestBody);
+    assert.ok(openApiJson.paths["/api/dashboard/challenge"].post.requestBody);
+    assert.ok(openApiJson.paths["/api/billing/checkout"].post.requestBody);
+    assert.ok(openApiJson.paths["/admin/cycle"].post.requestBody);
+    assert.equal(
+      openApiJson.paths["/api/dashboard/trial"].post.requestBody,
+      undefined,
+    );
   });
 });

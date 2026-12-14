@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   ArrowRight,
@@ -49,12 +50,19 @@ export function BrandTile({ size = 28 }: { size?: number }) {
   );
 }
 
+export const OPEN_POLICIES_EVENT = "steward:open-policies";
+
+function dispatchOpenPolicies() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(OPEN_POLICIES_EVENT));
+  }
+}
+
 const NAV_ITEMS = [
   { href: "#console", label: "Console" },
   { href: "#policy-registry", label: "Policies" },
   { href: "#guardrails", label: "Guardrails" },
   { href: "#pricing", label: "Pricing" },
-  { href: "#faq", label: "FAQ" },
 ] as const;
 
 export function LandingHeader({
@@ -68,6 +76,11 @@ export function LandingHeader({
 }) {
   const [stuck, setStuck] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [docsPinned, setDocsPinned] = useState(false);
+  const [docsHover, setDocsHover] = useState(false);
+  const docsOpen = docsPinned || docsHover;
+  const megaRef = useRef<HTMLDivElement>(null);
+  const docsTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const onScroll = () => setStuck(window.scrollY > 36);
@@ -75,6 +88,33 @@ export function LandingHeader({
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
+
+  useEffect(() => {
+    if (!docsOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (megaRef.current && !megaRef.current.contains(e.target as Node)) {
+        setDocsPinned(false);
+        setDocsHover(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        const hadFocusInside =
+          megaRef.current !== null &&
+          document.activeElement !== null &&
+          megaRef.current.contains(document.activeElement);
+        setDocsPinned(false);
+        setDocsHover(false);
+        if (hadFocusInside) docsTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [docsOpen]);
 
   return (
     <>
@@ -106,11 +146,140 @@ export function LandingHeader({
               <a
                 key={item.href}
                 href={item.href}
+                onClick={
+                  item.href === "#policy-registry"
+                    ? () => dispatchOpenPolicies()
+                    : undefined
+                }
                 className="rounded-full px-3.5 py-1.5 text-[13px] font-medium text-[#dcdcdc] transition-colors hover:bg-white/[0.08] hover:text-white"
               >
                 {item.label}
               </a>
             ))}
+
+            <div
+              ref={megaRef}
+              className="relative"
+              onMouseEnter={() => setDocsHover(true)}
+              onMouseLeave={() => setDocsHover(false)}
+            >
+              <button
+                ref={docsTriggerRef}
+                type="button"
+                aria-expanded={docsOpen}
+                aria-haspopup="true"
+                onClick={() => setDocsPinned((prev) => !prev)}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors cursor-pointer",
+                  docsOpen
+                    ? "bg-[#d6adf2]/15 text-[#e8ccf8]"
+                    : "text-[#dcdcdc] hover:bg-white/[0.08] hover:text-white",
+                )}
+              >
+                <span>Docs</span>
+                <ChevronDown
+                  className={cn(
+                    "h-3.5 w-3.5 transition-transform duration-150",
+                    docsOpen ? "rotate-180" : "",
+                  )}
+                />
+              </button>
+
+              {docsOpen ? (
+                <div className="absolute left-1/2 top-full z-50 -translate-x-1/2 pt-2">
+                  <div className="w-[460px] rounded-3xl border border-white/[0.14] bg-[#141414] p-4 shadow-[0_24px_64px_rgba(0,0,0,0.85)]">
+                    <div className="grid grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.11em] text-[#6a6a6a]">
+                          Documentation
+                        </div>
+                        <Link
+                          href="/docs"
+                          onClick={() => {
+                            setDocsPinned(false);
+                            setDocsHover(false);
+                          }}
+                          className="block rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]"
+                        >
+                          <div className="text-[13px] font-semibold text-white">
+                            Technical Handbook
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#979797]">
+                            Architecture, guardrails, exact mints &amp; billing
+                          </div>
+                        </Link>
+                        <Link
+                          href="/sdk-mcp"
+                          onClick={() => {
+                            setDocsPinned(false);
+                            setDocsHover(false);
+                          }}
+                          className="block rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]"
+                        >
+                          <div className="text-[13px] font-semibold text-white">
+                            SDK &amp; MCP Tutorial
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#979797]">
+                            @sieralabssteward/sdk &amp; 5 stdio MCP tools
+                          </div>
+                        </Link>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.11em] text-[#6a6a6a]">
+                          API Specs
+                        </div>
+                        <a
+                          href="/api/docs"
+                          onClick={() => {
+                            setDocsPinned(false);
+                            setDocsHover(false);
+                          }}
+                          className="block rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]"
+                        >
+                          <div className="text-[13px] font-semibold text-[#e8ccf8]">
+                            Swagger UI (OpenAPI)
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#979797]">
+                            Interactive REST API Try-It-Out explorer
+                          </div>
+                        </a>
+                        <a
+                          href="/api/docs/json"
+                          onClick={() => {
+                            setDocsPinned(false);
+                            setDocsHover(false);
+                          }}
+                          className="block rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]"
+                        >
+                          <div className="text-[13px] font-semibold text-white">
+                            OpenAPI JSON
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#979797]">
+                            Machine-readable OpenAPI 3.0.3 JSON spec
+                          </div>
+                        </a>
+                        <a
+                          href="/openapi.yaml"
+                          onClick={() => {
+                            setDocsPinned(false);
+                            setDocsHover(false);
+                          }}
+                          className="block rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]"
+                        >
+                          <div className="text-[13px] font-semibold text-white">
+                            OpenAPI YAML &amp; llms.txt
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#979797]">
+                            OpenAPI 3.1 contract for CLI &amp; agent tools
+                          </div>
+                        </a>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+            </div>
           </nav>
 
           <div className="flex items-center gap-2">
@@ -153,7 +322,7 @@ export function LandingHeader({
       <Dialog open={mobileOpen} onOpenChange={setMobileOpen}>
         <DialogContent
           aria-label="Mobile navigation"
-          className="left-0 top-0 h-full w-full max-w-none max-h-none translate-x-0 translate-y-0 rounded-none border-0 bg-[#141414] p-6 overflow-y-auto md:hidden"
+          className="left-0 top-0 h-full w-full max-w-none max-h-none translate-x-0 translate-y-0 rounded-none border-0 bg-[#141414] p-6 pb-28 overflow-y-auto md:hidden"
         >
           <div className="inline-flex items-center gap-2.5 text-base font-semibold text-white">
             <BrandTile size={28} />
@@ -164,12 +333,36 @@ export function LandingHeader({
               <a
                 key={item.href}
                 href={item.href}
-                onClick={() => setMobileOpen(false)}
+                onClick={() => {
+                  if (item.href === "#policy-registry") dispatchOpenPolicies();
+                  setMobileOpen(false);
+                }}
                 className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
               >
                 {item.label}
               </a>
             ))}
+            <Link
+              href="/docs"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
+            >
+              Technical Docs
+            </Link>
+            <Link
+              href="/sdk-mcp"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
+            >
+              SDK &amp; MCP Tutorial
+            </Link>
+            <a
+              href="/api/docs"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
+            >
+              Swagger UI (OpenAPI)
+            </a>
             <a
               href={DASHBOARD_HREF}
               onClick={() => setMobileOpen(false)}
@@ -647,7 +840,7 @@ export function FaqAndFooter({
         </div>
       </section>
 
-      <footer className="border-t border-white/[0.08] bg-[#1a1a1a] text-sm text-[#979797]">
+      <footer className="border-t border-white/[0.08] bg-[#1a1a1a] pb-[calc(5.25rem+env(safe-area-inset-bottom,0px))] text-sm text-[#979797] md:pb-0">
         <div className="mx-auto max-w-[1280px] px-4 py-14 sm:px-6 lg:px-10">
           <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
             <div className="lg:col-span-5 space-y-4">
@@ -674,7 +867,11 @@ export function FaqAndFooter({
                     </a>
                   </li>
                   <li>
-                    <a href="#policy-registry" className="hover:text-white">
+                    <a
+                      href="#policy-registry"
+                      onClick={() => dispatchOpenPolicies()}
+                      className="hover:text-white"
+                    >
                       Signed Policies
                     </a>
                   </li>
@@ -684,9 +881,14 @@ export function FaqAndFooter({
                     </a>
                   </li>
                   <li>
-                    <a href="/sdk-mcp" className="hover:text-white">
+                    <Link href="/docs" className="hover:text-white">
+                      Technical Docs
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/sdk-mcp" className="hover:text-white">
                       SDK + MCP Tutorial
-                    </a>
+                    </Link>
                   </li>
                   <li>
                     <a href={HEALTH_HREF} className="hover:text-white">
@@ -724,37 +926,22 @@ export function FaqAndFooter({
               </div>
               <div className="space-y-3">
                 <div className="text-[11px] font-medium uppercase tracking-[0.1em] text-[#6a6a6a]">
-                  Ecosystem
+                  Ecosystem &amp; API
                 </div>
                 <ul className="space-y-2 text-xs">
                   <li>
-                    <a
-                      href="https://www.coingecko.com/en/api"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      CoinGecko Pro API
+                    <a href="/api/docs" className="hover:text-white">
+                      Swagger UI (/api/docs)
                     </a>
                   </li>
                   <li>
                     <a
-                      href="https://solana.com"
+                      href="/api/docs/json"
                       target="_blank"
                       rel="noreferrer noopener"
                       className="hover:text-white"
                     >
-                      Solana Network
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="https://github.com/sieralabs/reference-steward"
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="hover:text-white"
-                    >
-                      GitHub Repository
+                      OpenAPI JSON
                     </a>
                   </li>
                   <li>
@@ -775,6 +962,16 @@ export function FaqAndFooter({
                       className="hover:text-white"
                     >
                       LLMs Guide (/llms.txt)
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="https://github.com/sieralabs/reference-steward"
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="hover:text-white"
+                    >
+                      GitHub Repository
                     </a>
                   </li>
                 </ul>

@@ -7,7 +7,12 @@ import {
 } from "node:http";
 import { OutboxService } from "../outbox/service";
 import { PlatformStore } from "../db/store";
-import { LLMS_TXT, OPENAPI_YAML } from "./docs";
+import {
+  buildOpenApiJson,
+  LLMS_TXT,
+  OPENAPI_YAML,
+  renderSwaggerHtml,
+} from "./docs";
 import {
   decisionFromEngine,
   enqueuePolicyCycle,
@@ -199,6 +204,24 @@ export function createApiServer(
     if (pathname === "/llms.txt") {
       requireMethod(request, response, method, ["GET", "HEAD"]);
       sendText(request, response, 200, "text/plain; charset=utf-8", LLMS_TXT);
+      return;
+    }
+
+    if (pathname === "/api/docs") {
+      requireMethod(request, response, method, ["GET", "HEAD"]);
+      sendText(
+        request,
+        response,
+        200,
+        "text/html; charset=utf-8",
+        renderSwaggerHtml(),
+      );
+      return;
+    }
+
+    if (pathname === "/api/docs/json") {
+      requireMethod(request, response, method, ["GET", "HEAD"]);
+      sendJson(request, response, 200, buildOpenApiJson());
       return;
     }
 
@@ -1054,6 +1077,8 @@ function isApiPath(pathname: string): boolean {
     pathname === "/health" ||
     pathname === "/openapi.yaml" ||
     pathname === "/llms.txt" ||
+    pathname === "/api/docs" ||
+    pathname === "/api/docs/json" ||
     pathname === "/stream" ||
     pathname === "/admin/cycle" ||
     pathname === "/policies" ||
