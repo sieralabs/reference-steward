@@ -86,7 +86,7 @@ Install `ops/traefik/reference-steward.yml` in the Traefik dynamic configuration
 
 ## Release and rollback
 
-1. Run the full gate sequence from `RUNBOOK.md` on the release revision.
+1. Run the full CI verification gate sequence (`pnpm format:check`, `pnpm fixture:guard`, `pnpm typecheck`, `pnpm test`, `pnpm exec tsx --test backend/test/*.test.ts`, `pnpm --dir frontend test`, `pnpm replay:check`, and `pnpm test:e2e`) on the release revision.
 2. Back up `data/reference-steward.sqlite` with the SQLite backup API or a stopped-process copy.
 3. Deploy, install, build, and restart the service.
 4. Verify health, policy listing, feed history, a new cycle, and SSE.
