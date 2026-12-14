@@ -203,7 +203,7 @@ pnpm build
 pnpm start
 ```
 
-See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) and [`RUNBOOK.md`](RUNBOOK.md) for systemd unit configuration, signed production policy admission (`SEED_DEMO=0`), backup procedures, and Traefik reverse proxy setup.
+See [`ops/DEPLOYMENT.md`](ops/DEPLOYMENT.md) for systemd unit configuration, signed production policy admission (`SEED_DEMO=0`), backup procedures, and Traefik reverse proxy setup.
 
 ---
 
