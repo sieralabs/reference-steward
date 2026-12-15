@@ -1,4 +1,4 @@
-https://github.com/user-attachments/assets/98743aa8-36e4-40b5-9f03-4cb61001fe73
+https://github.com/user-attachments/assets/cdb2c73d-0ab4-436e-9a4e-21585178c277
 <p align="center">Also on YouTube: <a href="https://youtu.be/DcXC5Pl7uh4">https://youtu.be/DcXC5Pl7uh4</a></p>
 
 <div align="center">
