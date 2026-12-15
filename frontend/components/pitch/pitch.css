@@ -1338,6 +1338,7 @@
   .slide-frame {
     min-height: auto;
     padding: 18px 16px 16px;
+    scroll-margin-top: 88px;
   }
 
   .slide-frame-head {
@@ -1412,7 +1413,7 @@
     print-color-adjust: exact;
   }
 
-  header,
+  .pitch-page-shell > header,
   footer.site-subpage-footer,
   [data-testid="mobile-bottom-nav"],
   .no-print {

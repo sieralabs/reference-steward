@@ -33,6 +33,13 @@ export function PitchDeckClient() {
             "(max-width: 1080px)",
           ).matches;
           if (isNarrowViewport) {
+            const siteHeader = document.querySelector<HTMLElement>(
+              ".pitch-page-shell > header",
+            );
+            const headerOffset = siteHeader
+              ? Math.ceil(siteHeader.getBoundingClientRect().height) + 12
+              : 88;
+            section.style.scrollMarginTop = `${headerOffset}px`;
             section.scrollIntoView({ behavior: "smooth", block: "start" });
           }
           if (!preserveSlideControlFocus) return;

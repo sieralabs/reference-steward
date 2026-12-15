@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function PitchPage() {
   return (
-    <div className="min-h-screen bg-[#1a1a1a] text-white">
+    <div className="pitch-page-shell min-h-screen bg-[#1a1a1a] text-white">
       <SubpageHeader badge="Pitch Deck" />
       <main>
         <PitchDeckClient />
