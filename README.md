@@ -9,8 +9,11 @@ https://github.com/user-attachments/assets/98743aa8-36e4-40b5-9f03-4cb61001fe73
 
 <p>
   <a href="https://steward.sieralabs.com"><img src="https://img.shields.io/badge/Live_Console-steward.sieralabs.com-d6adf2?style=for-the-badge" alt="Live Console" /></a>
+  <a href="https://steward.sieralabs.com/pitch"><img src="https://img.shields.io/badge/Pitch_Deck-10_Slides-e3b866?style=for-the-badge" alt="Pitch Deck" /></a>
+  <a href="https://steward.sieralabs.com/docs"><img src="https://img.shields.io/badge/Technical_Docs-Handbook-9b87f5?style=for-the-badge" alt="Technical Docs" /></a>
+  <a href="https://steward.sieralabs.com/api/docs"><img src="https://img.shields.io/badge/Swagger_UI-OpenAPI_3.0.3-74b9ff?style=for-the-badge" alt="Swagger UI" /></a>
   <a href="https://steward.sieralabs.com/dashboard"><img src="https://img.shields.io/badge/Dashboard-SIWS_%2B_USDC_Billing-61c985?style=for-the-badge" alt="Developer Console" /></a>
-  <a href="https://steward.sieralabs.com/health"><img src="https://img.shields.io/badge/API_Health-Live_JSON-74b9ff?style=for-the-badge" alt="API Health" /></a>
+  <a href="https://steward.sieralabs.com/health"><img src="https://img.shields.io/badge/API_Health-Live_JSON-31cf76?style=for-the-badge" alt="API Health" /></a>
 </p>
 
 <p>
@@ -24,6 +27,10 @@ https://github.com/user-attachments/assets/98743aa8-36e4-40b5-9f03-4cb61001fe73
 
 <p>
   <a href="https://steward.sieralabs.com">Live Console</a> ·
+  <a href="https://steward.sieralabs.com/pitch">Pitch Deck</a> ·
+  <a href="https://steward.sieralabs.com/docs">Docs</a> ·
+  <a href="https://steward.sieralabs.com/api/docs">Swagger UI</a> ·
+  <a href="https://steward.sieralabs.com/api/docs/json">OpenAPI JSON</a> ·
   <a href="#why-reference-steward">Why Reference Steward</a> ·
   <a href="#how-coingecko-api-is-used">How CoinGecko API is used</a> ·
   <a href="#how-solana-is-used">How Solana is used</a> ·
@@ -53,14 +60,18 @@ Built by **SIERA Labs** for the **Superteam × CoinGecko Track**, **Reference St
 
 ## Live Surfaces
 
-| Surface                                  | URL                                                                                    | Purpose                                                                                                         |
-| :--------------------------------------- | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
-| **Operator Console**                     | [steward.sieralabs.com](https://steward.sieralabs.com)                                 | Signed policy registry, live feed overview, dry-run policy simulator, lineage drawer & downstream embed preview |
-| **Developer Dashboard (`/dashboard`)**   | [steward.sieralabs.com/dashboard](https://steward.sieralabs.com/dashboard)             | Passwordless Ed25519 SIWS login, self-serve API key issuance, monthly usage telemetry & Mainnet USDC checkout   |
-| **SDK + MCP Tutorial (`/sdk-mcp`)**      | [steward.sieralabs.com/sdk-mcp](https://steward.sieralabs.com/sdk-mcp)                 | TypeScript SDK (`@sieralabssteward/sdk`) quickstart & stdio MCP server setup                                    |
-| **Publisher Embed (`/embed/:policyId`)** | [steward.sieralabs.com/embed/wsol-usdc](https://steward.sieralabs.com/embed/wsol-usdc) | Drop-in iframe widget synchronized with the shared revision store and SSE stream                                |
-| **Feed & Lineage API**                   | [steward.sieralabs.com/policies](https://steward.sieralabs.com/policies)               | Machine-readable signed policies, `/feed/:id`, `/feed/:id/history`, `/lineage/:id`, and `/receipt/:id`          |
-| **Live Health & Rate Budget**            | [steward.sieralabs.com/health](https://steward.sieralabs.com/health)                   | SQLite counts, CoinGecko rolling 30-day rate ledger budget, and autonomous ingestion timestamps                 |
+| Surface                                   | URL                                                                                    | Purpose                                                                                                         |
+| :---------------------------------------- | :------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------- |
+| **Operator Console**                      | [steward.sieralabs.com](https://steward.sieralabs.com)                                 | Signed policy registry, live feed overview, dry-run policy simulator, lineage drawer & downstream embed preview |
+| **Pitch Deck (`/pitch`)**                 | [steward.sieralabs.com/pitch](https://steward.sieralabs.com/pitch)                     | Uniform 10-slide interactive pitch deck covering guardrails, Memo proofs, SIWS/USDC tiers, SDK/MCP & test proof |
+| **Technical Handbook (`/docs`)**          | [steward.sieralabs.com/docs](https://steward.sieralabs.com/docs)                       | Searchable architecture guide, guardrail thresholds, REST API reference, SDK/MCP & security invariants          |
+| **Swagger UI (`/api/docs`)**              | [steward.sieralabs.com/api/docs](https://steward.sieralabs.com/api/docs)               | Interactive OpenAPI Try-It-Out explorer backed by `/api/docs/json` (OpenAPI 3.0.3) and `/openapi.yaml` (3.1.0)  |
+| **OpenAPI 3.0.3 JSON (`/api/docs/json`)** | [steward.sieralabs.com/api/docs/json](https://steward.sieralabs.com/api/docs/json)     | Machine-readable OpenAPI 3.0.3 JSON specification for client codegen and API inspectors                         |
+| **Developer Dashboard (`/dashboard`)**    | [steward.sieralabs.com/dashboard](https://steward.sieralabs.com/dashboard)             | Passwordless Ed25519 SIWS login, self-serve API key issuance, monthly usage telemetry & Mainnet USDC checkout   |
+| **SDK + MCP Tutorial (`/sdk-mcp`)**       | [steward.sieralabs.com/sdk-mcp](https://steward.sieralabs.com/sdk-mcp)                 | TypeScript SDK (`@sieralabssteward/sdk`) quickstart & stdio MCP server setup                                    |
+| **Publisher Embed (`/embed/:policyId`)**  | [steward.sieralabs.com/embed/wsol-usdc](https://steward.sieralabs.com/embed/wsol-usdc) | Drop-in iframe widget synchronized with the shared revision store and SSE stream                                |
+| **Feed & Lineage API**                    | [steward.sieralabs.com/policies](https://steward.sieralabs.com/policies)               | Machine-readable signed policies, `/feed/:id`, `/feed/:id/history`, `/lineage/:id`, and `/receipt/:id`          |
+| **Live Health & Rate Budget**             | [steward.sieralabs.com/health](https://steward.sieralabs.com/health)                   | SQLite counts, CoinGecko rolling 30-day rate ledger budget, and autonomous ingestion timestamps                 |
 
 ---
 

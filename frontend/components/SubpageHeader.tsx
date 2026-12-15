@@ -20,6 +20,7 @@ export function SubpageHeader({
     { href: "/", label: "Console", active: pathname === "/" },
     { href: "/docs", label: "Docs", active: pathname === "/docs" },
     { href: "/sdk-mcp", label: "SDK + MCP", active: pathname === "/sdk-mcp" },
+    { href: "/pitch", label: "Pitch Deck", active: pathname === "/pitch" },
     { href: "/api/docs", label: "Swagger UI", active: false, external: true },
     {
       href: "/dashboard",

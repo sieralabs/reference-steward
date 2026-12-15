@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { MobileBottomNav } from "./MobileBottomNav";
+import { SubpageFooter } from "./SubpageFooter";
 import { SubpageHeader } from "./SubpageHeader";
 import { Badge } from "./ui/badge";
 import { Button } from "./ui/button";
@@ -410,7 +411,7 @@ export function DocsClient() {
         }
       />
 
-      <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
+      <main className="mx-auto max-w-[1280px] px-4 pt-6 pb-14 sm:px-6 lg:px-10 lg:pt-8 lg:pb-16">
         {/* Compact mobile table-of-contents bar */}
         <div className="mb-5 lg:hidden">
           <button
@@ -1284,6 +1285,7 @@ export function DocsClient() {
         </div>
       </main>
 
+      <SubpageFooter />
       <MobileBottomNav />
     </div>
   );
