@@ -1,5 +1,6 @@
 import { Package, Plug, ShieldCheck, Terminal } from "lucide-react";
 import { MobileBottomNav } from "./MobileBottomNav";
+import { SubpageFooter } from "./SubpageFooter";
 import { SubpageHeader } from "./SubpageHeader";
 import { CopyButton } from "./ui";
 import { Badge } from "./ui/badge";
@@ -243,7 +244,7 @@ export function SdkMcpTutorial() {
     <div className="min-h-screen bg-[#1a1a1a] text-white">
       <SubpageHeader badge="SDK + MCP" />
 
-      <main className="mx-auto max-w-[1280px] px-4 pt-10 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:px-6 lg:px-10 lg:py-14">
+      <main className="mx-auto max-w-[1280px] px-4 pt-10 pb-14 sm:px-6 lg:px-10 lg:py-14">
         <section className="max-w-3xl">
           <Badge variant="lavender">Developer Tutorial</Badge>
           <h1 className="mt-4 text-[clamp(2.4rem,5vw,4.5rem)] font-medium leading-[1.01] tracking-[-0.045em] text-white">
@@ -417,6 +418,7 @@ export function SdkMcpTutorial() {
         </section>
       </main>
 
+      <SubpageFooter />
       <MobileBottomNav />
     </div>
   );

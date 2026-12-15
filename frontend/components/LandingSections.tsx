@@ -223,6 +223,21 @@ export function LandingHeader({
                             @sieralabssteward/sdk &amp; 5 stdio MCP tools
                           </div>
                         </Link>
+                        <Link
+                          href="/pitch"
+                          onClick={() => {
+                            setDocsPinned(false);
+                            setDocsHover(false);
+                          }}
+                          className="block rounded-2xl p-2.5 transition-colors hover:bg-white/[0.06]"
+                        >
+                          <div className="text-[13px] font-semibold text-white">
+                            Pitch Deck
+                          </div>
+                          <div className="mt-0.5 text-[11px] leading-snug text-[#979797]">
+                            10-slide architecture, live proof &amp; tiers
+                          </div>
+                        </Link>
                       </div>
 
                       <div className="space-y-1">
@@ -355,6 +370,13 @@ export function LandingHeader({
               className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
             >
               SDK &amp; MCP Tutorial
+            </Link>
+            <Link
+              href="/pitch"
+              onClick={() => setMobileOpen(false)}
+              className="rounded-2xl border border-white/[0.08] bg-[#212121] px-4 py-3.5 text-base font-medium text-white"
+            >
+              Pitch Deck
             </Link>
             <a
               href="/api/docs"
@@ -888,6 +910,11 @@ export function FaqAndFooter({
                   <li>
                     <Link href="/sdk-mcp" className="hover:text-white">
                       SDK + MCP Tutorial
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href="/pitch" className="hover:text-white">
+                      Pitch Deck
                     </Link>
                   </li>
                   <li>
